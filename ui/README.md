@@ -203,39 +203,6 @@ preset 里的 vcpkg 路径取自环境变量 `VCPKG_ROOT`，配置前设好它�
 ./scripts/launch-demo.ps1 -Configuration Release
 ```
 
-### 独立 Emoji 面板
-
-项目包含独立的 `msimeui-emoji-panel.exe`，用于预览接近微软输入法风格的深色表情面板：
-
-面板支持 Emoji、颜文字和符号分类，搜索过滤、最近使用、方向键导航，以及点击或回车后复制到剪贴板。GIF 与剪贴板历史页目前保留为后续数据源接入口。
-
-```powershell
-./scripts/build-emoji-panel.ps1
-./scripts/launch-emoji-panel.ps1
-```
-
-也可以一次完成构建和启动：
-
-```powershell
-./scripts/launch-emoji-panel.ps1 -Build
-```
-
-### 暗色屏幕键盘 Demo
-
-独立的 `msimeui-keyboard-demo.exe` 提供五行暗色 PC 键盘布局、按键悬浮/按压/修饰键状态，
-并使用 `SendInput` 将字符发送到当前前台应用：
-
-```powershell
-./scripts/build-keyboard-demo.ps1
-./scripts/launch-keyboard-demo.ps1
-```
-
-或者一次构建并启动：
-
-```powershell
-./scripts/launch-keyboard-demo.ps1 -Build
-```
-
 如果切换过 CMake generator、Visual Studio 版本或者 preset，可以加 `-Fresh` 重新生成构建目录：
 
 ```powershell
@@ -247,7 +214,6 @@ preset 里的 vcpkg 路径取自环境变量 `VCPKG_ROOT`，配置前设好它�
 
 ```text
 build/bin/Debug/msimeui-demo.exe
-build/bin/Debug/msimeui-emoji-panel.exe
 ```
 
 ## 目录
@@ -255,7 +221,6 @@ build/bin/Debug/msimeui-emoji-panel.exe
 - `include/msimeui`：新框架公开头文件
 - `src`：框架实现
 - `demos/msimeui-demo`：demo 入口和示例场景
-- `demos/msimeui-emoji-panel`：独立 Emoji 面板入口和专用控件
 - `src/tsf`：内置 TSF 文本输入实现
 
 ## 后续工作

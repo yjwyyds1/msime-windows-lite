@@ -1,5 +1,17 @@
 set(TEST_EXECUTABLE_NAME "MetasequoiaImeServerTests")
 
+add_executable(test_bilibili_translation_latency
+    portable/main.cpp
+    src/test_bilibili_translation.cpp
+    src/test_bilibili_translation_latency.cpp
+    ../src/cloud/bilibili_translation.cpp)
+target_include_directories(test_bilibili_translation_latency PRIVATE "${CMAKE_SOURCE_DIR}" ../src)
+target_link_libraries(test_bilibili_translation_latency PRIVATE nlohmann_json::nlohmann_json)
+target_compile_features(test_bilibili_translation_latency PRIVATE cxx_std_17)
+target_compile_options(test_bilibili_translation_latency PRIVATE /utf-8)
+add_test(NAME bilibili_translation_latency COMMAND test_bilibili_translation_latency)
+set_tests_properties(bilibili_translation_latency PROPERTIES TIMEOUT 15)
+
 add_executable(test_native_settings_controls
     portable/main.cpp
     src/test_native_settings_controls.cpp
@@ -373,11 +385,7 @@ get_target_property(_settings_sources ${SETTINGS_EXECUTABLE_NAME} SOURCES)
 set(SETTINGS_UI_TEST_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/settings_ui_main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_dropdown_scroll.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_ai_model_list_scroll.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_voice_local_model.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_page_build.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_dictionary_panel.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/test_settings_search_field.cpp"
 )
 foreach(_source IN LISTS _settings_sources)
     if(_source MATCHES "settings_app\\.cpp$" OR NOT _source MATCHES "\\.cpp$")

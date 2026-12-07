@@ -3,7 +3,7 @@
 #include "config/ime_config.h"
 #include "ai_translation.h"
 #include "aliyun_mt.h"
-#include "bilibili_translation.h"
+#include "bilibili_translation_batch.h"
 #include "custom_translation.h"
 #include "niutrans_translation.h"
 #include "tencent_tmt.h"
@@ -266,14 +266,38 @@ std::vector<std::string> TranslateWithProvider(const ResolvedProvider &resolved,
 
 void TranslateGroup(const ResolvedProvider &resolved, const std::vector<EnglishIme::TranslationQuery> &group,
                     const std::string &source, const std::string &target, const std::string &target_language,
-                    const std::string &provider_scope, std::vector<EnglishIme::TranslationResult> &out)
+                    const std::string &provider_scope, const std::function<bool()> &cancelled,
+                    const std::function<void(std::vector<EnglishIme::TranslationResult>)> &publish)
 {
+    if (group.empty() || cancelled())
+        return;
     std::vector<std::string> texts;
     texts.reserve(group.size());
     for (const auto &query : group)
         texts.push_back(query.key);
+    if (resolved.provider == Provider::Bilibili)
+    {
+        const auto translated = BilibiliTranslation::TextTranslateBatch(
+            resolved.bilibili, texts, source, target, nullptr, cancelled, [&](size_t index, const std::string &gloss) {
+                std::vector<EnglishIme::TranslationResult> ready;
+                ApplyTranslatedGroup({group[index]}, {gloss}, target_language, provider_scope, ready);
+                if (!ready.empty())
+                    publish(std::move(ready));
+            });
+        // Successful entries have already been cached and published. Only actual failures
+        // back off; cancellation and budget exhaustion truncate the unattempted tail.
+        for (size_t i = 0; i < translated.size(); ++i)
+        {
+            if (translated[i].empty())
+                RememberFailure(Identity(group[i], target_language, provider_scope));
+        }
+        return;
+    }
     const auto translated = TranslateWithProvider(resolved, texts, source, target);
+    std::vector<EnglishIme::TranslationResult> out;
     ApplyTranslatedGroup(group, translated, target_language, provider_scope, out);
+    if (!out.empty())
+        publish(std::move(out));
 }
 
 void WorkerLoop()
@@ -345,14 +369,20 @@ void WorkerLoop()
             }
         }
 
-        if (!en_zh.empty())
-            TranslateGroup(*resolved, en_zh, "en", "zh", target_language, provider_scope, results);
-        if (!zh_target.empty())
-            TranslateGroup(*resolved, zh_target, "zh", target_language, target_language, provider_scope, results);
-        if (results.empty() || !g_running || g_job.load() != observed_job ||
-            !EnglishIme::IsTranslationCurrent(generation) || !g_callback)
-            continue;
-        g_callback(std::move(results), generation);
+        const auto cancelled = [observed_job, generation] {
+            return !g_running || g_job.load() != observed_job || !EnglishIme::IsTranslationCurrent(generation);
+        };
+        const auto publish = [&](std::vector<EnglishIme::TranslationResult> ready) {
+            if (!cancelled() && g_callback)
+                g_callback(std::move(ready), generation);
+        };
+        if (!results.empty())
+            publish(std::move(results));
+        // Chinese candidates are the primary results in mixed input. Their English glosses
+        // must not queue behind translations of the auxiliary English completions.
+        TranslateGroup(*resolved, zh_target, "zh", target_language, target_language, provider_scope, cancelled,
+                       publish);
+        TranslateGroup(*resolved, en_zh, "en", "zh", target_language, provider_scope, cancelled, publish);
     }
 }
 } // namespace

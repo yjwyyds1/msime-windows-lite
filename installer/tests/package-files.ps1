@@ -49,6 +49,10 @@ try {
         'skins/default/fluent/skin.toml',
         'skins/default/canvas/skin.toml'
     )) { Write-Fixture $file }
+    foreach ($panel in @('Emoji', 'Keyboard', 'Handwriting')) {
+        Write-Fixture "server/build-release/bin/Release/MetasequoiaIme${panel}Panel.exe"
+        Write-Fixture "server/build-release/bin/Release/MetasequoiaIme${panel}Panel.pdb"
+    }
     Write-Fixture 'skins/demo-skin/skin.toml' "schema_version = 1`nid = `"demo-skin`"`n"
     Write-Fixture 'skins/demo-skin/assets/background.png' 'png'
     Write-Fixture 'skins/unverified/skin.toml' "schema_version = 1`nid = `"unverified`"`n[license]`nassets = `"UNVERIFIED-DEMO-ONLY`"`n"
@@ -74,6 +78,12 @@ strings = "あ亜".encode()
 '@ (Join-Path $fixture 'MetasequoiaImeDict/out')
     if ($LASTEXITCODE -ne 0) { throw 'Failed to create packaging fixture' }
     & (Join-Path $installer 'Prepare-PackageFiles.ps1') -RepoRoot $fixture -TargetVersion '2026.9.1' -IncludeSymbols
+    foreach ($panel in @('Emoji', 'Keyboard', 'Handwriting')) {
+        foreach ($extension in @('exe', 'pdb')) {
+            $obsolete = Join-Path $installer "server_exe/MetasequoiaIme${panel}Panel.$extension"
+            if (Test-Path -LiteralPath $obsolete) { throw "Packaged retired panel: $obsolete" }
+        }
+    }
     if (Test-Path (Join-Path $installer 'app_data/assets/settings/profile-icons/logo-v2.svg')) {
         throw 'Profile icon sources (.svg) must not be packaged'
     }

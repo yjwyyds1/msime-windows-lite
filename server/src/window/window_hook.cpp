@@ -90,23 +90,12 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam)
         bool shift = IsKeyPressed(VK_SHIFT);
         bool win = IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN);
 
-        // Ctrl + Shift + Win + K opens the standalone screen keyboard. Consume the
-        // shortcut so the foreground application does not receive a stray K.
-        if (ctrl && shift && win && !alt && p->vkCode == 'K')
-        {
-            OpenKeyboardPanelApplication();
-            return 1;
-        }
-
         //
         // Ctrl + Shift + Alt + T to terminate
         //
         if (ctrl && shift && alt && p->vkCode == 'T')
         {
             CloseSettingsApplication();
-            CloseEmojiPanelApplication();
-            CloseKeyboardPanelApplication();
-            CloseHandwritingPanelApplication();
             ExitProcess(WatchdogProtocol::kStopExitCode);
         }
 

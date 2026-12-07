@@ -220,30 +220,68 @@ std::string Narrow(const std::wstring &text)
     return wstring_to_string(text);
 }
 
+namespace
+{
+VisualPtr BuildCompactInputPage(PageContext &context)
+{
+    PageBuilder page(L"输入");
+    page.AddSection(MakeRows({
+        MakeRow(L"拼音方案", L"选择全拼或双拼。",
+                BindDropdown(context, "input.schema", Options({{"quanpin", L"全拼"}, {"shuangpin", L"双拼"}}))),
+        MakeRow(
+            L"默认输入状态", L"切换到水杉时使用的语言。",
+            BindDropdown(context, "input.default_ime_mode", Options({{"chinese", L"中文"}, {"english", L"英文直输"}}))),
+        MakeRow(L"Shift 切换中英", L"轻按 Shift，在中文输入和英文直输之间切换。",
+                BindToggle(context, "keybindings.switch_language_shift")),
+    }));
+    page.AddSection(
+        MakeRow(L"英文补全", L"在中文状态下按 Ctrl + Shift + E，输入单词前几位。再按一次回到拼音。", nullptr));
+    return page.Build();
+}
+
+VisualPtr BuildCompactTranslationPage(PageContext &context)
+{
+    PageBuilder page(L"中英互译");
+    page.AddSection(MakeRows({
+        MakeRow(L"显示候选译文", L"拼音候选旁显示英文，英文补全候选旁显示中文。",
+                BindToggle(context, "general.candidate_translations")),
+        MakeRow(L"在线翻译模型", L"本地查不到时补译。偏重速度可选 2B。",
+                BindDropdown(context, "bilibili_translate.model",
+                             Options({{"Index-Translate-2B", L"2B（快速）"},
+                                      {"Index-Translate-9B", L"9B"},
+                                      {"Index-Translate-35B-A3B", L"35B（预览）"}}))),
+        MakeRow(L"译文只显示一条", L"候选框更紧凑。多个译文仍可在上屏时选择。",
+                BindToggle(context, "general.candidate_translation_single_sense")),
+    }));
+    page.AddSection(MakeRow(L"输入译文", L"Ctrl + Enter 输出高亮候选的译文，Ctrl + 数字输出对应序号的译文。", nullptr));
+    return page.Build();
+}
+
+VisualPtr BuildCompactAppearancePage(PageContext &context)
+{
+    PageBuilder page(L"外观");
+    page.AddSection(MakeRows({
+        MakeRow(L"主题", L"应用于设置窗口和候选框。",
+                BindDropdown(context, "appearance.theme_mode",
+                             Options({{"light", L"浅色"}, {"dark", L"深色"}, {"system", L"跟随系统"}}))),
+        MakeRow(L"候选排列", L"竖排更容易对照词语和译文。",
+                BindDropdown(context, "appearance.candidate_window_layout",
+                             Options({{"vertical", L"竖排"}, {"horizontal", L"横排"}}))),
+        MakeRow(L"候选字号", L"",
+                BindDropdown(context, "appearance.font_size", NumberOptions(12, 32), {}, ValueKind::Integer)),
+        MakeRow(L"每页候选数", L"",
+                BindDropdown(context, "appearance.page_size", NumberOptions(3, 9), {}, ValueKind::Integer)),
+    }));
+    return page.Build();
+}
+} // namespace
+
 const std::vector<PageInfo> &Pages()
 {
     static const std::vector<PageInfo> pages = {
-        // 输入在外观之前、也是默认打开的页面：冷启动不用排版候选窗预览、解码皮肤图片。
-        {"input", L"输入", L"sidebar/input.svg", &BuildInputPage},
-        {"appearance", L"外观", L"sidebar/appearance.svg", &BuildAppearancePage},
-        {"helpcode", L"辅助码", L"sidebar/helpcode.svg", &BuildHelpcodePage},
-        // id 沿用 ai-settings：页面原名「AI 与云联想」，整句与云候选分区从「输入」页搬来后改了名。
-        {"ai-settings", L"整句与云候选", L"sidebar/ai.svg", &BuildAiPage},
-        {"translation-settings", L"翻译", L"sidebar/translation.svg", &BuildTranslationPage},
-        {"shortcut", L"快捷键", L"sidebar/shortcut.svg", &BuildShortcutPage},
-        {"dict", L"词库", L"sidebar/dictionary.svg", &BuildDictionaryPage},
-        {"skin", L"皮肤", L"sidebar/skin.svg", &BuildSkinPage},
-        {"voice", L"语音输入", L"sidebar/voice_input.svg", &BuildVoicePage},
-        {"screenkb-settings", L"屏幕键盘", L"sidebar/screen_keyboard.svg", &BuildScreenKeyboardPage},
-        {"handwriting-settings", L"手写识别板", L"sidebar/handwriting.svg", &BuildHandwritingPage},
-        {"tools-settings", L"实用功能", L"sidebar/utilities.svg", &BuildToolsPage},
-        {"floating-toolbar", L"悬浮工具栏", L"sidebar/floating_toolbar.svg", &BuildFloatingToolbarPage},
-        {"stats", L"统计", L"sidebar/stats.svg", &BuildStatsPage},
-        {"sync-settings", L"数据同步", L"sidebar/sync.svg", &BuildSyncPage},
-        {"advanced-settings", L"高级", L"sidebar/advanced.svg", &BuildAdvancedPage},
-        {"help-settings", L"帮助", L"sidebar/help.svg", &BuildHelpPage},
-        {"about-settings", L"关于", L"sidebar/about.svg", &BuildAboutPage},
-        {"feedback-settings", L"反馈", L"sidebar/feedback.svg", &BuildFeedbackPage},
+        {"input", L"输入", &BuildCompactInputPage},
+        {"translation-settings", L"翻译", &BuildCompactTranslationPage},
+        {"appearance", L"外观", &BuildCompactAppearancePage},
     };
     return pages;
 }

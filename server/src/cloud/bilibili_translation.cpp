@@ -1,4 +1,4 @@
-#include "bilibili_translation.h"
+#include "bilibili_translation_batch.h"
 
 #include "ai/chat_completions.h"
 #include <algorithm>
@@ -79,6 +79,14 @@ std::vector<std::string> TextTranslateBatch(const Config &config, const std::vec
                                             const std::string &source, const std::string &target,
                                             std::string *failure_detail)
 {
+    return TextTranslateBatch(config, texts, source, target, failure_detail, {}, {});
+}
+
+std::vector<std::string> TextTranslateBatch(const Config &config, const std::vector<std::string> &texts,
+                                            const std::string &source, const std::string &target,
+                                            std::string *failure_detail, const std::function<bool()> &cancelled,
+                                            const std::function<void(size_t, const std::string &)> &on_translated)
+{
     std::vector<std::string> results(texts.size());
     if (failure_detail != nullptr)
         failure_detail->clear();
@@ -88,17 +96,28 @@ std::vector<std::string> TextTranslateBatch(const Config &config, const std::vec
     const auto started = std::chrono::steady_clock::now();
     for (size_t i = 0; i < texts.size(); ++i)
     {
-        if (std::chrono::steady_clock::now() - started >= kBatchBudget)
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            kBatchBudget - (std::chrono::steady_clock::now() - started));
+        if (remaining.count() <= 0 || (cancelled && cancelled()))
         {
             results.resize(i);
             break;
         }
         const auto body = detail::BuildRequestBody(config, texts[i], source, target);
         // 接口不鉴权，token 留空就不带 Authorization 头。
-        const auto fetched = ChatCompletions::FetchContent(kEndpoint, std::string(), body.dump(), kRequestTimeoutMs);
+        const long timeout_ms = (std::min)(kRequestTimeoutMs, static_cast<long>(remaining.count()));
+        const auto fetched =
+            ChatCompletions::FetchContent(kEndpoint, std::string(), body.dump(), timeout_ms, cancelled);
+        if (fetched.failure == ChatCompletions::Failure::Cancelled)
+        {
+            results.resize(i);
+            break;
+        }
         if (fetched.content)
         {
             results[i] = Trim(*fetched.content);
+            if (!results[i].empty() && on_translated)
+                on_translated(i, results[i]);
         }
         else if (failure_detail != nullptr && failure_detail->empty())
         {

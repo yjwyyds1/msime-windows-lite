@@ -195,8 +195,8 @@ else {
     if ($defaultConfig -notmatch '(?m)^schema\s*=\s*"quanpin"\s*$') {
         throw '出厂配置的 input.schema 必须是 quanpin。'
     }
-    if ($defaultConfig -notmatch '(?m)^theme_mode\s*=\s*"system"\s*$') {
-        throw '出厂配置的 appearance.theme_mode 必须是 system。'
+    if ($defaultConfig -notmatch '(?m)^theme_mode\s*=\s*"light"\s*$') {
+        throw '简洁版出厂配置的 appearance.theme_mode 必须是 light。'
     }
     if ($defaultConfig -match '(?m)^diagnostic_log\s*=\s*true\s*$') {
         throw '出厂配置不应默认打开 diagnostic_log。'
@@ -311,6 +311,13 @@ Write-Host "随包皮肤：$($bundledSkinIds -join ', ')"
 # 带 -IncludeSymbols 时其他 PDB 保留在对应 EXE 旁边，方便安装后直接进行崩溃分析。
 Reset-Directory -LiteralPath $targetServer
 Copy-DirectoryContents -Source $serverRelease -Destination $targetServer
+# 本地增量构建目录可能仍留有已移除面板的产物，打包时一律丢弃。
+foreach ($panel in @('Emoji', 'Keyboard', 'Handwriting')) {
+    foreach ($extension in @('exe', 'pdb')) {
+        $oldBinary = Join-Path $targetServer "MetasequoiaIme${panel}Panel.$extension"
+        if (Test-Path -LiteralPath $oldBinary) { Remove-Item -LiteralPath $oldBinary }
+    }
+}
 Get-ChildItem -LiteralPath $targetServer -Recurse -File -Filter '*Tests.exe' |
     Remove-Item -Force
 Get-ChildItem -LiteralPath $targetServer -Recurse -File -Filter 'test_*.exe' |

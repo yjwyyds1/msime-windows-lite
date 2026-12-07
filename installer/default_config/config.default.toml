@@ -16,7 +16,7 @@ tsf_diagnostic_log = false
 # 候选框诊断日志（旧键，与 diagnostic_log 同步；默认关闭）
 candidate_window_diagnostic_log = false
 # 悬浮工具栏
-floating_toolbar = true
+floating_toolbar = false
 # 切换输入状态时在光标附近显示短暂提示（与悬浮工具栏独立，默认关闭）
 caret_state_indicator = false
 # 焦点切换到另一个输入框（包括其他窗口中的）时，也提示当前中英文状态（需先开启光标状态提示）
@@ -53,25 +53,25 @@ candidate_arrow_navigation = true
 # 横排候选时左右方向键移动高亮：光标在拼音串尾时右键移高亮，左键回到第一个候选后再按才移动光标（默认关闭）
 candidate_horizontal_arrow_navigation = false
 # 中文输入状态下显示英文前缀候选
-cn_en_mixed_input = true
+cn_en_mixed_input = false
 # 中英混输触发所需的最少字母数，范围 1–8
 cn_en_mixed_input_min_chars = 5
 # 首页最多展示的英文候选数，范围 1–3；保留中文首选，小候选页会减少英文项
 cn_en_mixed_input_first_page_count = 1
 # 在竖排候选窗口中显示中英文互译（每项最多两个简短释义）
-candidate_translations = false
+candidate_translations = true
 # 在候选译文中显示 n.、v. 等词性标记，关闭后仅显示释义
-candidate_translation_show_pos = true
+candidate_translation_show_pos = false
 # 候选译文只显示第一条释义，关闭时最多显示两条
-candidate_translation_single_sense = false
+candidate_translation_single_sense = true
 # 中文输入状态下输入恰好等于 emoji 关键词时显示 emoji 候选（排在候选项列表最后，不做前缀匹配）
 emoji_mixed_input = false
 # 中文输入状态下显示颜文字前缀候选（排在 emoji 之后）
 kaomoji_mixed_input = false
 # 中文输入状态下输入恰好等于符号编码（alpha、infinity、szq、xl，数字读音 yi → ① ⑴ ⒈，标点读音 dian → · 、、shuminghao → 《》 〈〉）时显示符号候选，首个紧跟首选，其余排在颜文字之后
-symbol_mixed_input = true
+symbol_mixed_input = false
 # 云候选
-cloud_candidates = true
+cloud_candidates = false
 # TODO: 极简模式。极简模式下，候选窗口使用 d2d 绘制，界面只作展示候选项，无其他功能。
 clean_mode = false
 
@@ -241,12 +241,12 @@ s3_secret_key = ""
 #
 [appearance]
 # 主题模式，可选："dark", "light", "system"
-theme_mode = "system"
+theme_mode = "light"
 # 设置窗口关闭后在后台驻留多久再退出，驻留期间重新打开无需冷启动
 # 可选："off"（立即退出）, "1m", "5m", "10m", "30m", "60m", "forever"（一直驻留）
 settings_window_linger = "off"
 # 打开设置窗口时先显示居中的齿轮启动画面，再淡入主界面
-settings_launch_animation = true
+settings_launch_animation = false
 # 发现新版本时由后台自动下载安装包并校验 SHA256。关闭后只在关于页提示新版本。
 # 后台只在输入法进程运行时工作，且只对正式版生效，nightly 与 dev 构建不参与。
 auto_download_update = false
@@ -255,9 +255,6 @@ theme_settings = "follow"
 theme_cand = "follow"
 theme_ftb = "follow"
 theme_menu = "follow"
-theme_emoji = "follow"
-theme_screen_keyboard = "follow"
-theme_handwriting = "follow"
 theme_voice = "follow"
 # 字体（中文）
 font = "Noto Sans SC"
@@ -268,19 +265,19 @@ default_font = "Microsoft YaHei"
 # 主字体缺字时依次使用这些补充字体，最后回落到系统字体；[] 表示仅使用系统回落。
 fallback_fonts = ["Noto Sans SC", "Microsoft YaHei"]
 # 字体大小（px），可选：12–32
-font_size = 18
+font_size = 16
 # 候选窗口顶部预编辑字号（px），可选：12–32
-candidate_window_preedit_font_size = 15
+candidate_window_preedit_font_size = 14
 # 候选文字颜色，"auto" 跟随主题，或 #RRGGBB
 cand_text_color = "auto"
 # 每页候选词数量，可选：3, 4, 5, 6, 7, 8, 9
-page_size = 6
+page_size = 5
 # 候选窗口严格按文字所需的宽度收紧，不垫出厂最小宽度；皮肤 skin.toml 的 fit_content 打开时始终收紧
-candidate_window_fit_content = false
+candidate_window_fit_content = true
 # 候选窗口跟随光标
 candidate_window_follow_cursor = true
 # 候选窗口排列方式，可选："vertical", "horizontal"
-candidate_window_layout = "horizontal"
+candidate_window_layout = "vertical"
 # 横向排列时强制单行：候选窗口最宽可到当前屏幕宽度，放不下才换行；关闭时最宽为屏幕一半
 candidate_window_single_line = false
 # 横向排列时固定宽度：候选窗口宽度始终为屏幕宽度的 candidate_window_fixed_width_ratio，
@@ -407,7 +404,7 @@ enter_learns_english_word = true
 # 回车与标点上屏不补，数字开头或以撇号结尾的词也不补
 english_commit_with_space = true
 # 英文候选模式下在高亮候选下方显示音标与中文释义（开启 DR Dict 词典联动后释义可改由 DR Dict 提供）
-english_candidate_detail = true
+english_candidate_detail = false
 # 模糊音，全拼与双拼均生效；默认全部关闭，升级用户零行为变化
 # 总开关：关闭时所有规则不生效，已选规则保留，便于临时停用后恢复
 fuzzy_pinyin = false
@@ -438,7 +435,7 @@ shuangpin_helpcode = false
 # 或 "custom/<文件名>"（数据目录 helpcodes\custom\<文件名>.txt 中的自定义方案）
 shuangpin_helpcode_schema = "lantian"
 # 是否在候选窗口中显示双拼辅助码
-show_sp_helpcode_in_candidate_window = true
+show_sp_helpcode_in_candidate_window = false
 # 双拼末尾辅助码直接触发：音节后直接接辅码，完整音节后多一个键是单码（如 ulpbx），末尾两键带大写是
 # 双码（如 ulpbxY）。关闭后改由下面的触发键引导（间接），不敲触发键时末尾的字母一律按拼音读
 shuangpin_helpcode_direct = true
@@ -630,14 +627,6 @@ polish_text = true
 stream_inline_preedit = true
 # 上屏方式: tsf | sendinput | ctrl_v
 commit_mode = "tsf"
-
-#
-# Soft Keyboard
-# 屏幕键盘
-#
-[soft_keyboard]
-theme_mode = "dark"
-background_img = "" # 默认是空，没有背景图片
 
 #
 # Utility

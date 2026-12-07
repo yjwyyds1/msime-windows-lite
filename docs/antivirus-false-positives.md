@@ -70,7 +70,7 @@ Get-ChildItem $projectPaths -Recurse -File `
 只想看某个被告警的文件：
 
 ```powershell
-Get-AuthenticodeSignature 'C:\Program Files\metasequoiaime\server\MetasequoiaImeEmojiPanel.exe' |
+Get-AuthenticodeSignature 'C:\Program Files\metasequoiaime\server\MetasequoiaImeSettings.exe' |
     Format-List Status, StatusMessage, @{ Name = 'Signer'; Expression = { $_.SignerCertificate.Subject } },
         @{ Name = 'Thumbprint'; Expression = { $_.SignerCertificate.Thumbprint } },
         @{ Name = 'NotAfter'; Expression = { $_.SignerCertificate.NotAfter } }
@@ -79,12 +79,12 @@ Get-AuthenticodeSignature 'C:\Program Files\metasequoiaime\server\MetasequoiaIme
 ### 2. 看版本资源
 
 ```powershell
-(Get-Item 'C:\Program Files\metasequoiaime\server\MetasequoiaImeEmojiPanel.exe').VersionInfo |
+(Get-Item 'C:\Program Files\metasequoiaime\server\MetasequoiaImeSettings.exe').VersionInfo |
     Format-List CompanyName, FileDescription, FileVersion, ProductVersion,
         InternalName, OriginalFilename, LegalCopyright
 ```
 
-8 个自研 EXE（Server、Watchdog、DictionaryReplay、DictionaryBuild、EmojiPanel、KeyboardPanel、HandwritingPanel、Settings）的预期字段：
+5 个自研 EXE（Server、Watchdog、DictionaryReplay、DictionaryBuild、Settings）的预期字段：
 
 | 字段 | 预期值 |
 |---|---|
@@ -101,7 +101,7 @@ Get-AuthenticodeSignature 'C:\Program Files\metasequoiaime\server\MetasequoiaIme
 ### 3. 核对 SHA256
 
 ```powershell
-Get-FileHash 'C:\Program Files\metasequoiaime\server\MetasequoiaImeEmojiPanel.exe' -Algorithm SHA256 |
+Get-FileHash 'C:\Program Files\metasequoiaime\server\MetasequoiaImeSettings.exe' -Algorithm SHA256 |
     Format-List Algorithm, Hash, Path
 ```
 

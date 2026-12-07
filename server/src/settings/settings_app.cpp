@@ -61,7 +61,7 @@ namespace json = boost::json;
 namespace
 {
 constexpr wchar_t kWindowClass[] = L"MetasequoiaImeSettingsWindow";
-constexpr wchar_t kWindowTitle[] = L"Metasequoia IME Settings";
+constexpr wchar_t kWindowTitle[] = L"水杉输入法 · 简洁版";
 constexpr wchar_t kSingleInstanceMutex[] = L"Local\\MetasequoiaImeSettings.SingleInstance";
 constexpr UINT kActivateExistingWindow = WM_APP + 1;
 constexpr UINT kOpenAboutSection = WM_APP + 2;
@@ -610,9 +610,6 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"theme_cand", GetConfiguredThemeCand()},
             {"theme_ftb", GetConfiguredThemeFtb()},
             {"theme_menu", GetConfiguredThemeMenu()},
-            {"theme_emoji", GetConfiguredThemeEmoji()},
-            {"theme_screen_keyboard", GetConfiguredThemeScreenKeyboard()},
-            {"theme_handwriting", GetConfiguredThemeHandwriting()},
             {"theme_voice", GetConfiguredThemeVoice()},
             {"page_size", GetConfiguredCandidatePageSize()},
             {"font", GetConfiguredCandidateFont()},
@@ -952,12 +949,6 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredThemeFtb(json::value_to<std::string>(data.at("value")));
     if (path == "appearance.theme_menu")
         return SetConfiguredThemeMenu(json::value_to<std::string>(data.at("value")));
-    if (path == "appearance.theme_emoji")
-        return SetConfiguredThemeEmoji(json::value_to<std::string>(data.at("value")));
-    if (path == "appearance.theme_screen_keyboard")
-        return SetConfiguredThemeScreenKeyboard(json::value_to<std::string>(data.at("value")));
-    if (path == "appearance.theme_handwriting")
-        return SetConfiguredThemeHandwriting(json::value_to<std::string>(data.at("value")));
     if (path == "appearance.theme_voice")
         return SetConfiguredThemeVoice(json::value_to<std::string>(data.at("value")));
     if (path == "general.floating_toolbar")
@@ -1763,14 +1754,6 @@ void HandleClientMessage(HWND hwnd, const std::string &raw)
                 return [message] { PostToPage(message); };
             });
         }
-        else if (type == "openKeyboardPanel")
-        {
-            OpenKeyboardPanelApplication();
-        }
-        else if (type == "openHandwritingPanel")
-        {
-            OpenHandwritingPanelApplication();
-        }
         else if (type == "restartServer")
         {
             // 入口已保证 g_worker 非空且未在关闭：从那里到这里只经过 JSON 解析和这次同步的
@@ -2410,7 +2393,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_pa
     case WM_GETMINMAXINFO: {
         auto *info = reinterpret_cast<MINMAXINFO *>(l_param);
         const UINT dpi = GetDpiForWindow(hwnd);
-        info->ptMinTrackSize = {MulDiv(600, dpi, 96), MulDiv(400, dpi, 96)};
+        info->ptMinTrackSize = {MulDiv(500, dpi, 96), MulDiv(365, dpi, 96)};
         return 0;
     }
     case WM_SIZE: {
@@ -2579,8 +2562,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_
         return 1;
 
     const UINT dpi = GetDpiForSystem();
-    const int width = MulDiv(900, dpi, 96);
-    const int height = MulDiv(710, dpi, 96);
+    const int width = MulDiv(660, dpi, 96);
+    const int height = MulDiv(490, dpi, 96);
     const int x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
     const int y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
     HWND hwnd = CreateWindowExW(0, kWindowClass, kWindowTitle, WS_OVERLAPPEDWINDOW, x, y, width, height, nullptr,

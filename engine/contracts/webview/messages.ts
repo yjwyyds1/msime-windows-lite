@@ -24,7 +24,6 @@ export type ClientMessage =
   | { "type": "latticeModelImport"; "protocolVersion"?: 1 }
   | { "type": "latticeModelDelete"; "protocolVersion"?: 1 }
   | { "type": "latticeModelStatusRequest"; "protocolVersion"?: 1 }
-  | { "type": "openHandwritingPanel"; "protocolVersion"?: 1 }
   | { "type": "restartServer"; "protocolVersion"?: 1 }
   | { "type": "userDataBackupRequest"; "protocolVersion"?: 1; "data": { "action": "export" | "import"; "path": string; "includeModels"?: boolean } }
   | { "type": "userDataSyncRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "probe" | "listDevices" | "upload" | "download"; "deviceId"?: string } }
@@ -45,7 +44,6 @@ export type ClientMessage =
   | { "type": "defaultImeRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "setDefault" | "openSystemSettings" } }
   | { "type": "gameCompatRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "apply"; "enabled"?: boolean; "name"?: string } }
   | { "type": "profileIconRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "apply" | "import"; "icon"?: string } }
-  | { "type": "openKeyboardPanel"; "protocolVersion"?: 1 }
   | { "type": "candidate"; "protocolVersion"?: 1; "data": number }
   | { "type": "delete"; "protocolVersion"?: 1; "data": number }
   | { "type": "pin"; "protocolVersion"?: 1; "data": number }
@@ -115,7 +113,6 @@ export type SettingsMessage =
   | { "type": "latticeModelImport"; "protocolVersion"?: 1 }
   | { "type": "latticeModelDelete"; "protocolVersion"?: 1 }
   | { "type": "latticeModelStatusRequest"; "protocolVersion"?: 1 }
-  | { "type": "openHandwritingPanel"; "protocolVersion"?: 1 }
   | { "type": "restartServer"; "protocolVersion"?: 1 }
   | { "type": "userDataBackupRequest"; "protocolVersion"?: 1; "data": { "action": "export" | "import"; "path": string; "includeModels"?: boolean } }
   | { "type": "userDataSyncRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "probe" | "listDevices" | "upload" | "download"; "deviceId"?: string } }
@@ -135,8 +132,7 @@ export type SettingsMessage =
   | { "type": "statsRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "overview" | "clearAll" | "openDirectory" } }
   | { "type": "defaultImeRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "setDefault" | "openSystemSettings" } }
   | { "type": "gameCompatRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "apply"; "enabled"?: boolean; "name"?: string } }
-  | { "type": "profileIconRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "apply" | "import"; "icon"?: string } }
-  | { "type": "openKeyboardPanel"; "protocolVersion"?: 1 };
+  | { "type": "profileIconRequest"; "protocolVersion"?: 1; "data": { "requestId": string; "action": "status" | "apply" | "import"; "icon"?: string } };
 declare global {
   var MsimeProtocol: {
     validate(message: unknown, direction: 'client' | 'server', surface?: string): boolean;

@@ -10,13 +10,7 @@
 #include <string>
 #include <vector>
 
-// Page builders of the Direct2D settings window, one per sidebar entry. They were ported
-// one to one from the former WebView2 settings page, which was removed together with
-// WebView2; the "partials/<id>.html + modules/<id>.ts" notes at the top of each
-// native_page_*.cpp name its sources, still in git history under
-// ui-html/webview2/settings/ime-settings/src/. A builder returns the page
-// content once; afterwards the page keeps itself in sync through PageContext::OnConfig
-// and the model's message listeners.
+// Page builders and bindings for the Direct2D settings window.
 namespace native_settings
 {
 // Services the window offers to pages.
@@ -36,7 +30,7 @@ class HostServices
     // the overlay; `onDismiss` runs when the overlay itself is clicked or Esc pressed.
     virtual void ShowModal(VisualPtr dialog, std::function<void()> onDismiss = {}) = 0;
     virtual void CloseModal() = 0;
-    // Switches to another sidebar page, e.g. a link that points at the dictionary page.
+    // Switches to another settings page.
     virtual void NavigateTo(const std::string &pageId) = 0;
     // Brings `visual` (already in the current page) into view.
     virtual void ScrollIntoView(const msimeui::Visual &visual) = 0;
@@ -99,36 +93,11 @@ using PageFactory = VisualPtr (*)(PageContext &context);
 
 struct PageInfo
 {
-    const char *id;       // data-target of the sidebar item
-    const wchar_t *title; // sidebar label
-    const wchar_t *icon;  // assets/sidebar/<icon>
+    const char *id;
+    const wchar_t *title;
     PageFactory build;
 };
 
-// Sidebar order, as in partials/sidebar.html except that 输入 now comes before 外观. The
-// first entry is the page the window opens on.
+// The first entry is the page the window opens on.
 const std::vector<PageInfo> &Pages();
-
-VisualPtr BuildAppearancePage(PageContext &context);
-VisualPtr BuildInputPage(PageContext &context);
-VisualPtr BuildHelpcodePage(PageContext &context);
-VisualPtr BuildShortcutPage(PageContext &context);
-VisualPtr BuildDictionaryPage(PageContext &context);
-VisualPtr BuildSkinPage(PageContext &context);
-VisualPtr BuildVoicePage(PageContext &context);
-VisualPtr BuildScreenKeyboardPage(PageContext &context);
-VisualPtr BuildHandwritingPage(PageContext &context);
-VisualPtr BuildToolsPage(PageContext &context);
-// 「整句与云候选」页：整句模型与云候选分区（AddSentenceSection）在前，AI 联想在后。
-VisualPtr BuildAiPage(PageContext &context);
-VisualPtr BuildTranslationPage(PageContext &context);
-// 整句模型（Trigram、神经网络、octagram……）与云候选分区，挂在 page 末尾。
-void AddSentenceSection(PageBuilder &page, PageContext &context);
-VisualPtr BuildFloatingToolbarPage(PageContext &context);
-VisualPtr BuildStatsPage(PageContext &context);
-VisualPtr BuildAdvancedPage(PageContext &context);
-VisualPtr BuildHelpPage(PageContext &context);
-VisualPtr BuildAboutPage(PageContext &context);
-VisualPtr BuildFeedbackPage(PageContext &context);
-VisualPtr BuildSyncPage(PageContext &context);
 } // namespace native_settings

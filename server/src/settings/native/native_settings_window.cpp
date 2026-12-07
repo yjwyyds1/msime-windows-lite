@@ -1,11 +1,8 @@
 #include "settings/native/native_settings_window.h"
 
-#include "settings/native/native_page_help_widgets.h"
-#include "settings/native/native_page_skin_common.h"
 #include "settings/native/native_settings_controls.h"
 #include "settings/native/native_settings_model.h"
 #include "settings/native/native_settings_pages.h"
-#include "settings/native/native_settings_search_field.h"
 #include "settings/native/native_settings_theme.h"
 
 #include "utils/common_utils.h"
@@ -19,7 +16,6 @@
 #include <windowsx.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -28,27 +24,17 @@ namespace native_settings
 {
 namespace
 {
-constexpr float kTitleBarHeight = 32.0f;    // --titlebar-height
-constexpr float kSidebarWidth = 200.0f;     // --sidebar-width
-constexpr float kScrollbarWidth = 8.0f;     // ::-webkit-scrollbar { width: 8px }
-constexpr float kContentMaxWidth = 900.0f;  // #content-container > div { max-width: 900px }
+constexpr float kTitleBarHeight = 32.0f; // --titlebar-height
+constexpr float kPageTabsHeight = 47.0f;
+constexpr float kScrollbarWidth = 8.0f; // ::-webkit-scrollbar { width: 8px }
+constexpr float kContentMaxWidth = 720.0f;
 constexpr float kWindowButtonWidth = 42.0f; // .window-button
 constexpr float kWindowButtonGap = 2.0f;    // .window-controls { gap: 2px }
 constexpr UINT_PTR kToolTipTimer = 0x4E53;
 constexpr UINT_PTR kToastTimer = 0x4E54;
-// Next frame of an animated skin image (APNG / GIF) in a preview. msimeui::Window does not
-// time an adopted HWND's frames, so the window does it from the same deadline.
-constexpr UINT_PTR kImageFrameTimer = 0x4E55;
 // Lifts the launch splash if no configSnapshot arrives, so a failed config load still
 // leaves a usable window.
 constexpr UINT_PTR kSplashTimer = 0x4E56;
-// Builds the pages the user has not opened yet so their settings are searchable from the first
-// keystroke. One page per tick: a page builder is a few hundred control constructions, which is
-// milliseconds, but sixteen of them in one go would be a visible hitch on a cold start.
-constexpr UINT_PTR kIndexPageTimer = 0x4E57;
-// Hover delay before a cut-off search suggestion shows its full text.
-constexpr UINT_PTR kSearchTipTimer = 0x4E58;
-
 // 系统「显示动画」关闭时预览里的动图只显示首帧，与候选窗同一个开关；读不到时按开启处理。
 bool SystemAnimationsEnabled()
 {
@@ -177,7 +163,7 @@ class TitleBar : public msimeui::Visual
         TextStyle title;
         title.size = 12.0f;
         title.letterSpacing = 0.2f;
-        DrawTextInRect(dr, L"Settings", title,
+        DrawTextInRect(dr, L"水杉输入法 · 简洁版", title,
                        {bounds_.x + 12.0f, bounds_.y, std::max(0.0f, ButtonRect(HTMINBUTTON).x - bounds_.x - 20.0f),
                         bounds_.height},
                        WithAlpha(p.text, 0.92f * dim));
@@ -361,1069 +347,7 @@ class TitleBar : public msimeui::Visual
     bool active_ = true;
 };
 
-// ---------------------------------------------------------------------------------
-// Sidebar: `.sidebar` with its header, items and the sliding `.active-indicator`.
-// ---------------------------------------------------------------------------------
-class Sidebar;
-
-class NavItem : public msimeui::Visual
-{
-  public:
-    NavItem(Sidebar *owner, size_t index, std::wstring title, std::wstring icon)
-        : owner_(owner), index_(index), icon_(std::move(icon))
-    {
-        TextStyle style;
-        style.size = kFontDefault;
-        title_.Set(std::move(title), style);
-        // margin: 2px 8px
-        SetMargin({8.0f, 2.0f, 8.0f, 2.0f});
-    }
-
-    void SetSelected(bool selected)
-    {
-        if (selected_ == selected)
-            return;
-        selected_ = selected;
-        InvalidateVisual();
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        // padding 6px 12px around a 24px icon and the 16px label.
-        return {availableSize.width, std::max(24.0f, LineHeight(title_.Style())) + 12.0f};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        const Palette &p = CurrentPalette();
-        if (hovered_ || pressed_)
-            FillRounded(dr, bounds_, 5.0f, p.sidebarHover);
-        else if (selected_)
-            FillRounded(dr, bounds_, 5.0f, p.itemActiveHover);
-
-        // .icon: 24px box nudged down 1.5px, the 22px image centered in it.
-        const bool emphasized = hovered_ || selected_;
-        const float iconX = bounds_.x + 12.0f + 1.0f;
-        const float iconY = bounds_.y + (bounds_.height - 24.0f) * 0.5f + 1.5f + 1.0f;
-        DrawSvg(dr, ThemedSvg(icon_, p.light), {iconX, iconY, 22.0f, 22.0f}, emphasized ? 1.0f : 0.9f);
-
-        const float textX = bounds_.x + 12.0f + 24.0f + 15.0f;
-        const SizeF text = title_.Measure(bounds_.width);
-        const D2D1_COLOR_F color = selected_ && hovered_ ? p.text : p.sidebarItem;
-        title_.Draw(dr, {textX, bounds_.y + (bounds_.height - text.height) * 0.5f}, color, bounds_.width);
-    }
-
-    bool OnMouseDown(const POINT &point, WPARAM) override
-    {
-        pressed_ = window_ && HitTest(window_->ClientPixelsToDips(point));
-        return pressed_;
-    }
-
-    bool OnMouseUp(const POINT &point, WPARAM) override;
-
-    void OnMouseEnter() override
-    {
-        hovered_ = true;
-        InvalidateVisual();
-    }
-
-    void OnMouseLeave() override
-    {
-        hovered_ = false;
-        pressed_ = false;
-        InvalidateVisual();
-    }
-
-  private:
-    Sidebar *owner_ = nullptr;
-    size_t index_ = 0;
-    std::wstring icon_;
-    TextLayout title_;
-    bool selected_ = false;
-    bool hovered_ = false;
-    bool pressed_ = false;
-};
-
-// One suggestion under the search box: the page icon, the row title, and the page it is on.
-// Clicking it jumps to the row. The keyboard selection is marked like a Fluent list item, with a
-// short accent pill on the left.
-class SearchResultItem : public msimeui::Visual
-{
-  public:
-    SearchResultItem(std::wstring title, std::wstring pageTitle, std::wstring icon, std::function<void()> onActivate)
-        : onActivate_(std::move(onActivate)), title_(std::move(title)), page_(std::move(pageTitle)),
-          icon_(std::move(icon))
-    {
-        SetMargin({0.0f, 1.0f, 0.0f, 1.0f});
-    }
-
-    void SetHighlighted(bool highlighted)
-    {
-        if (highlighted_ == highlighted)
-            return;
-        highlighted_ = highlighted;
-        InvalidateVisual();
-    }
-
-    void SetOnHoverChanged(std::function<void(SearchResultItem *item, bool hovered)> handler)
-    {
-        onHoverChanged_ = std::move(handler);
-    }
-
-    // Whether either line is cut at the item's edge, so the full text needs a tooltip.
-    bool IsTruncated() const
-    {
-        const float width = TextWidth();
-        return MeasureTextWidth(title_, BodyStyle()) > width + 0.5f ||
-               MeasureTextWidth(page_, PageStyle()) > width + 0.5f;
-    }
-
-    // The tooltip text: the full title, and the page name too when that is what got cut.
-    std::wstring ToolTipText() const
-    {
-        if (MeasureTextWidth(page_, PageStyle()) > TextWidth() + 0.5f)
-            return title_ + L"\n" + page_;
-        return title_;
-    }
-
-    // Where the text starts, for lining the tooltip up with it.
-    float TextX() const
-    {
-        return bounds_.x + 12.0f + 16.0f + 12.0f;
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        // Two stacked lines with 6px above and below, never shorter than a Fluent list item.
-        return {availableSize.width, std::max(40.0f, LineHeight(BodyStyle()) + LineHeight(PageStyle()) + 12.0f)};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        const Palette &p = CurrentPalette();
-        const FluentColors &c = Fluent(p);
-        if (pressed_ && hovered_)
-            FillRounded(dr, bounds_, 4.0f, c.subtlePressed);
-        else if (hovered_ || highlighted_)
-            FillRounded(dr, bounds_, 4.0f, c.subtleHover);
-        if (highlighted_)
-            FillRounded(dr, {bounds_.x, bounds_.y + (bounds_.height - 16.0f) * 0.5f, 3.0f, 16.0f}, 1.5f, p.accent);
-
-        const float iconX = bounds_.x + 12.0f;
-        if (!icon_.empty())
-            DrawSvg(dr, ThemedSvg(icon_, p.light), {iconX, bounds_.y + (bounds_.height - 16.0f) * 0.5f, 16.0f, 16.0f});
-        const float textX = TextX();
-        const float textWidth = TextWidth();
-        // Clipped to the item: a long title is cut at the edge rather than drawn over the list.
-        const float titleHeight = LineHeight(BodyStyle());
-        const float pageHeight = LineHeight(PageStyle());
-        const float blockY = bounds_.y + (bounds_.height - (titleHeight + pageHeight)) * 0.5f;
-        if (fittedWidth_ != textWidth)
-        {
-            fittedWidth_ = textWidth;
-            fittedTitle_ = Ellipsize(title_, BodyStyle(), textWidth);
-            fittedPage_ = Ellipsize(page_, PageStyle(), textWidth);
-        }
-        DrawTextInRect(dr, fittedTitle_, BodyStyle(), {textX, blockY, textWidth, titleHeight}, p.text);
-        DrawTextInRect(dr, fittedPage_, PageStyle(), {textX, blockY + titleHeight, textWidth, pageHeight}, p.textMuted);
-    }
-
-    bool OnMouseDown(const POINT &point, WPARAM) override
-    {
-        pressed_ = window_ && HitTest(window_->ClientPixelsToDips(point));
-        return pressed_;
-    }
-
-    bool OnMouseUp(const POINT &point, WPARAM) override
-    {
-        if (!pressed_)
-            return false;
-        pressed_ = false;
-        InvalidateVisual();
-        if (window_ && HitTest(window_->ClientPixelsToDips(point)) && onActivate_)
-        {
-            // The handler switches pages, which drops this item out of the list it lives in.
-            const auto handler = onActivate_;
-            handler();
-        }
-        return true;
-    }
-
-    void OnMouseEnter() override
-    {
-        hovered_ = true;
-        InvalidateVisual();
-        if (onHoverChanged_)
-        {
-            const auto handler = onHoverChanged_;
-            handler(this, true);
-        }
-    }
-
-    void OnMouseLeave() override
-    {
-        hovered_ = false;
-        pressed_ = false;
-        InvalidateVisual();
-        if (onHoverChanged_)
-        {
-            const auto handler = onHoverChanged_;
-            handler(this, false);
-        }
-    }
-
-    HCURSOR GetCursor() const override
-    {
-        return LoadCursor(nullptr, IDC_HAND);
-    }
-
-  private:
-    static TextStyle PageStyle()
-    {
-        TextStyle style;
-        style.size = kFontCaption;
-        return style;
-    }
-
-    float TextWidth() const
-    {
-        return std::max(0.0f, bounds_.x + bounds_.width - 8.0f - TextX());
-    }
-
-    // `text` as it fits in `width`, ending in "…" when it does not (Fluent's character trimming).
-    static std::wstring Ellipsize(const std::wstring &text, const TextStyle &style, float width)
-    {
-        if (MeasureTextWidth(text, style) <= width + 0.5f)
-            return text;
-        // Longest prefix that still fits with the ellipsis after it.
-        size_t low = 0;
-        size_t high = text.size();
-        while (low < high)
-        {
-            const size_t mid = (low + high + 1) / 2;
-            if (MeasureTextWidth(text.substr(0, mid) + L"\x2026", style) <= width + 0.5f)
-                low = mid;
-            else
-                high = mid - 1;
-        }
-        // Never split a surrogate pair.
-        if (low > 0 && IS_HIGH_SURROGATE(text[low - 1]))
-            --low;
-        return text.substr(0, low) + L"\x2026";
-    }
-
-    std::function<void()> onActivate_;
-    std::function<void(SearchResultItem *item, bool hovered)> onHoverChanged_;
-    // The lines as drawn at `fittedWidth_`, trimmed once per width rather than every frame.
-    std::wstring fittedTitle_;
-    std::wstring fittedPage_;
-    float fittedWidth_ = -1.0f;
-    std::wstring title_;
-    std::wstring page_;
-    std::wstring icon_;
-    bool highlighted_ = false;
-    bool hovered_ = false;
-    bool pressed_ = false;
-};
-
-// The suggestion rows, scrolling once there are more than the popup has room for.
-//
-// It scrolls by itself rather than through msimeui::ScrollViewer: that one relayouts every popup
-// whenever it arranges its content, which from inside a popup re-enters the popup's own layout.
-class SearchResultsList : public msimeui::Visual
-{
-  public:
-    explicit SearchResultsList(std::shared_ptr<Column> column) : column_(std::move(column))
-    {
-        AdoptChild(column_);
-    }
-
-    void SetMaxHeight(float height)
-    {
-        if (maxListHeight_ == height)
-            return;
-        maxListHeight_ = height;
-        InvalidateMeasure();
-    }
-
-    // Scrolls just enough to show `rect` (window DIPs), for the row picked with the keyboard.
-    void Reveal(const RectF &rect)
-    {
-        const float top = rect.y - bounds_.y + offset_;
-        float offset = offset_;
-        if (top < offset)
-            offset = top;
-        else if (top + rect.height > offset + bounds_.height)
-            offset = top + rect.height - bounds_.height;
-        ScrollTo(offset);
-    }
-
-    void Wheel(short delta)
-    {
-        // Three 16 DIP lines per notch, like the system's default wheel setting.
-        ScrollTo(offset_ - static_cast<float>(delta) / WHEEL_DELTA * 48.0f);
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        contentHeight_ = column_->MeasureInLayout({availableSize.width, 1000000.0f}).height;
-        return {availableSize.width, std::min({contentHeight_, maxListHeight_, availableSize.height})};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-        offset_ = std::clamp(offset_, 0.0f, MaxOffset());
-        ArrangeContent();
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        dr.PushClip(bounds_);
-        column_->Render(dr);
-        dr.PopClip();
-        if (MaxOffset() <= 0.0f)
-            return;
-        // A thin Fluent scroll indicator; the wheel and the arrow keys do the scrolling.
-        const float track = bounds_.height - 4.0f;
-        const float thumb = std::max(24.0f, track * bounds_.height / contentHeight_);
-        const float y = bounds_.y + 2.0f + (track - thumb) * (offset_ / MaxOffset());
-        FillRounded(dr, {bounds_.x + bounds_.width - 4.0f, y, 2.0f, thumb}, 1.0f, CurrentPalette().scrollbarThumb);
-    }
-
-    void Attach(msimeui::Window *window) override
-    {
-        msimeui::Visual::Attach(window);
-        column_->Attach(window);
-    }
-
-    msimeui::Visual *FindVisualAt(const PointF &point) override
-    {
-        if (!Contains(bounds_, point))
-            return nullptr;
-        msimeui::Visual *hit = column_->FindVisualAt(point);
-        return hit ? hit : this;
-    }
-
-    msimeui::Visual *FindFocusableAt(const PointF &point) override
-    {
-        // The rows are not focusable, so a click on one leaves the keyboard in the search box.
-        return Contains(bounds_, point) ? column_->FindFocusableAt(point) : nullptr;
-    }
-
-  private:
-    float MaxOffset() const
-    {
-        return std::max(0.0f, contentHeight_ - bounds_.height);
-    }
-
-    void ArrangeContent()
-    {
-        // Whole device pixels, so text does not resample at fractional offsets.
-        const float scale = window_ ? window_->GetDpi() / 96.0f : 1.0f;
-        const float offset = std::round(offset_ * scale) / scale;
-        column_->ArrangeInLayout({bounds_.x, bounds_.y - offset, bounds_.width, contentHeight_});
-    }
-
-    void ScrollTo(float offset)
-    {
-        offset = std::clamp(offset, 0.0f, MaxOffset());
-        if (offset == offset_)
-            return;
-        offset_ = offset;
-        ArrangeContent();
-        if (window_)
-        {
-            window_->RefreshHover();
-            window_->Invalidate();
-        }
-    }
-
-    std::shared_ptr<Column> column_;
-    float contentHeight_ = 0.0f;
-    float offset_ = 0.0f;
-    float maxListHeight_ = 400.0f;
-};
-
-// The suggestion flyout: a layer of its own over the window, like an open dropdown menu, anchored
-// under the search box and wider than the sidebar so titles have room.
-class SearchPopup : public msimeui::Popup
-{
-  public:
-    explicit SearchPopup(const std::shared_ptr<SearchResultsList> &list) : msimeui::Popup(list), list_(list.get())
-    {
-        const Palette &p = CurrentPalette();
-        SetPadding(4.0f);
-        SetPlacement(msimeui::PopupPlacement::BelowLeading);
-        SetCornerRadius(8.0f);
-        SetConstrainToViewport(true);
-        SetMatchAnchorWidth(true);
-        SetOffset(0.0f, 4.0f);
-        SetBackgroundFill(Fluent(p).flyoutFill);
-        SetBorderColor(p.dropdownMenuBorder);
-        SetShadowEnabled(true);
-        SetShadowPasses({{p.menuShadow[0].sigma, p.menuShadow[0].alpha, 0.0f, p.menuShadow[0].offsetY},
-                         {p.menuShadow[1].sigma, p.menuShadow[1].alpha, 0.0f, p.menuShadow[1].offsetY}});
-    }
-
-    void SetAnchor(const RectF &anchor)
-    {
-        anchor_ = anchor;
-        SetAnchorRect(anchor);
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        // Measured at the width it is shown at, so the rows know where their text gets cut.
-        const float width = std::min(std::max(kWidth, anchor_.width), availableSize.width);
-        const SizeF size = msimeui::Popup::Measure({width, availableSize.height});
-        return {width, size.height};
-    }
-
-    void LayoutOverlay(const SizeF &viewportSize) override
-    {
-        // As tall as the room below the box, so the list scrolls instead of being flipped above
-        // the box or running off the window.
-        const float below = viewportSize.height - (anchor_.y + anchor_.height + 4.0f) - 8.0f - 8.0f;
-        list_->SetMaxHeight(std::clamp(below, 120.0f, 440.0f));
-        msimeui::Popup::LayoutOverlay(viewportSize);
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        // Like an open dropdown menu, the flyout is a composited layer: grayscale text.
-        ScopedTextAntialias grayscale(dr, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        msimeui::Popup::Render(dr);
-    }
-
-    bool OnMouseWheel(const POINT &point, short delta, WPARAM) override
-    {
-        if (!window_ || !HitTest(window_->ClientPixelsToDips(point)))
-            return false;
-        // Taken even at the end of the list, so the page under the flyout does not scroll.
-        list_->Wheel(delta);
-        return true;
-    }
-
-  private:
-    static constexpr float kWidth = 320.0f;
-
-    SearchResultsList *list_ = nullptr;
-    RectF anchor_ = {};
-};
-
-// Fluent tooltip with the full text of a suggestion that does not fit. It sits in the popup layer
-// above the flyout and takes no input, so the row under it stays clickable.
-class SearchToolTip : public msimeui::Visual
-{
-  public:
-    void Show(const std::wstring &text, const RectF &anchor)
-    {
-        TextStyle style;
-        style.size = kFontCaption;
-        style.wrap = true;
-        text_.Set(text, style);
-        anchor_ = anchor;
-        fade_.Start(0.0f, 1.0f, 120.0, msimeui::Easing::Ease(), msimeui::NowMs());
-        InvalidateMeasure();
-        if (window_)
-            window_->RequestAnimationFrame();
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        textWidth_ = std::max(0.0f, std::min(kMaxWidth, availableSize.width) - kPaddingX * 2.0f);
-        const SizeF text = text_.Measure(textWidth_);
-        textWidth_ = std::min(textWidth_, std::ceil(text.width));
-        return {textWidth_ + kPaddingX * 2.0f, text.height + kPaddingY * 2.0f};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-    }
-
-    void LayoutOverlay(const SizeF &viewportSize) override
-    {
-        const SizeF size = MeasureInLayout({std::max(0.0f, viewportSize.width - 16.0f), viewportSize.height});
-        float x = std::clamp(anchor_.x, 8.0f, std::max(8.0f, viewportSize.width - size.width - 8.0f));
-        float y = anchor_.y + anchor_.height + 4.0f;
-        if (y + size.height > viewportSize.height - 8.0f)
-            y = anchor_.y - size.height - 4.0f;
-        ArrangeInLayout({x, std::max(8.0f, y), size.width, size.height});
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        const Palette &p = CurrentPalette();
-        const double now = window_ ? window_->GetFrameTime() : msimeui::NowMs();
-        const float opacity = fade_.Value(now);
-        if (fade_.IsRunning(now) && window_)
-            window_->RequestAnimationFrame();
-        PushOpacity(dr, opacity);
-        FillRounded(dr, bounds_, 4.0f, p.tooltipBg);
-        StrokeRounded(dr, bounds_, 4.0f, p.tooltipBorder, CssBorder());
-        text_.Draw(dr, {bounds_.x + kPaddingX, bounds_.y + kPaddingY}, p.tooltipText, textWidth_);
-        PopOpacity(dr);
-    }
-
-    bool HitTest(const PointF &) const override
-    {
-        return false;
-    }
-
-    msimeui::Visual *FindVisualAt(const PointF &) override
-    {
-        return nullptr;
-    }
-
-    msimeui::Visual *FindFocusableAt(const PointF &) override
-    {
-        return nullptr;
-    }
-
-  private:
-    static constexpr float kMaxWidth = 320.0f;
-    static constexpr float kPaddingX = 8.0f;
-    static constexpr float kPaddingY = 5.0f;
-
-    TextLayout text_;
-    RectF anchor_ = {};
-    float textWidth_ = 0.0f;
-    msimeui::Tween fade_{0.0f};
-};
-
-class SidebarHeader : public msimeui::Visual
-{
-  public:
-    SidebarHeader()
-    {
-        TextStyle style;
-        style.size = 19.0f;
-        style.weight = DWRITE_FONT_WEIGHT_MEDIUM;
-        title_.Set(L"水杉 IME", style);
-        // padding 0 12px 12px 12px; margin-bottom 8px
-        SetMargin({0.0f, 0.0f, 0.0f, 8.0f});
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        return {availableSize.width, std::max(25.0f, LineHeight(title_.Style())) + 12.0f};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        const Palette &p = CurrentPalette();
-        const float rowHeight = bounds_.height - 12.0f;
-        // img 25x25, radius 6px, translateY(1px)
-        const float logoY = bounds_.y + (rowHeight - 25.0f) * 0.5f + 1.0f;
-        logo_.Arrange({bounds_.x + 12.0f, logoY, 25.0f, 25.0f});
-        logo_.Render(dr);
-        // gap 6px + margin-left 3px
-        const SizeF text = title_.Measure(bounds_.width);
-        title_.Draw(dr, {bounds_.x + 12.0f + 25.0f + 6.0f + 3.0f, bounds_.y + (rowHeight - text.height) * 0.5f}, p.text,
-                    bounds_.width);
-    }
-
-  private:
-    TextLayout title_;
-    BitmapImage logo_{AssetPath(L"msime.png"), 25.0f, 25.0f, 6.0f};
-};
-
-// The search box at the top of the sidebar. Its suggestions open in a flyout over the window, in
-// the popup layer an open dropdown menu uses, instead of pushing the navigation items down.
-class SidebarSearch : public msimeui::Panel
-{
-  public:
-    using ActivateHandler = std::function<void(const SettingsIndexEntry &entry)>;
-
-    explicit SidebarSearch(ActivateHandler onActivate) : onActivate_(std::move(onActivate))
-    {
-        field_ = std::make_shared<SearchField>();
-        field_->SetOnChanged([this](const std::wstring &text) {
-            highlighted_ = -1;
-            Search(text, true);
-        });
-        field_->SetOnFocusChanged([this](bool focused) {
-            // Coming back to a box that still holds a query brings its suggestions back.
-            if (focused && !open_ && !Query().empty())
-                Search(Query(), true);
-        });
-        // Enter opens the suggestion picked with the arrow keys, or the best one, so the box is
-        // usable without the mouse.
-        field_->SetOnSubmit([this]() {
-            if (!open_)
-                Search(Query(), true);
-            if (results_.empty())
-                return;
-            const size_t index = highlighted_ >= 0 ? static_cast<size_t>(highlighted_) : 0;
-            Activate(results_[std::min(index, results_.size() - 1)]);
-        });
-        // margin: 2px 8px 8px, so the box lines up with the navigation items below it.
-        field_->SetMargin({8.0f, 2.0f, 8.0f, 8.0f});
-        tip_ = std::make_shared<SearchToolTip>();
-        AddChild(field_);
-    }
-
-    // Rows collected so far, in page order. The window rebuilds this as pages get built.
-    // Re-runs an open query against the new index.
-    void SetIndex(const std::shared_ptr<const std::vector<SettingsIndexEntry>> &index)
-    {
-        index_ = index;
-        if (open_ && !Query().empty())
-            Search(Query(), false);
-    }
-
-    void Focus()
-    {
-        if (field_)
-            field_->Focus();
-    }
-
-    // Keys the text box itself has no use for, routed here by the window while the box has focus:
-    // Up / Down move through the suggestions, Escape closes them, then clears the query, then
-    // leaves the box.
-    bool HandleKey(WPARAM key)
-    {
-        if (!field_ || !field_->IsFocused())
-            return false;
-        if (key == VK_ESCAPE)
-        {
-            if (open_)
-            {
-                Close();
-                return true;
-            }
-            if (Query().empty())
-                return false;
-            field_->Clear();
-            return true;
-        }
-        if (key != VK_DOWN && key != VK_UP)
-            return false;
-        if (!open_)
-        {
-            if (Query().empty())
-                return false;
-            Search(Query(), true);
-        }
-        if (results_.empty())
-            return true;
-        const int count = static_cast<int>(results_.size());
-        if (key == VK_DOWN)
-            highlighted_ = highlighted_ < 0 ? 0 : (highlighted_ + 1) % count;
-        else
-            highlighted_ = highlighted_ <= 0 ? count - 1 : highlighted_ - 1;
-        for (size_t i = 0; i < items_.size(); ++i)
-            items_[i]->SetHighlighted(static_cast<int>(i) == highlighted_);
-        if (list_ && static_cast<size_t>(highlighted_) < items_.size())
-            list_->Reveal(items_[static_cast<size_t>(highlighted_)]->GetBounds());
-        if (window_)
-            window_->Invalidate();
-        return true;
-    }
-
-    // The hover delay of a cut-off suggestion ran out: show its full text.
-    void ShowPendingToolTip()
-    {
-        msimeui::Scene *scene = window_ ? window_->GetScene() : nullptr;
-        if (window_)
-            KillTimer(window_->GetHandle(), kSearchTipTimer);
-        if (!scene || !open_ || !tipItem_)
-            return;
-        const RectF item = tipItem_->GetBounds();
-        tip_->Show(tipItem_->ToolTipText(), {tipItem_->TextX(), item.y, item.width, item.height});
-        // Re-added so it lands on top of the flyout.
-        scene->RemovePopup(tip_.get(), false);
-        scene->AddPopup(tip_);
-        scene->RelayoutPopups();
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        // MeasureInLayout already accounts for the field's margin.
-        return {availableSize.width, field_->MeasureInLayout(availableSize).height};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-        field_->ArrangeInLayout(finalRect);
-        if (popup_)
-            popup_->SetAnchor(field_->GetBounds());
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        field_->Render(dr);
-    }
-
-  private:
-    std::wstring Query() const
-    {
-        return field_ ? field_->GetText() : std::wstring();
-    }
-
-    static std::wstring PageIcon(const std::string &pageId)
-    {
-        for (const auto &page : Pages())
-        {
-            if (page.id == pageId)
-                return page.icon;
-        }
-        return {};
-    }
-
-    bool SameResults(const std::vector<SettingsIndexEntry> &other) const
-    {
-        if (other.size() != results_.size())
-            return false;
-        for (size_t i = 0; i < other.size(); ++i)
-        {
-            if (other[i].pageId != results_[i].pageId || other[i].target.lock() != results_[i].target.lock())
-                return false;
-        }
-        return true;
-    }
-
-    // Runs the query and shows its suggestions. `rebuild` false keeps an open flyout as it is when
-    // the hits did not change, so indexing more pages in the background does not reset the
-    // pointer's hover or the tooltip.
-    void Search(const std::wstring &query, bool rebuild)
-    {
-        std::vector<SettingsIndexEntry> hits;
-        if (index_ && !query.empty())
-            hits = SearchSettings(*index_, query);
-        if (!rebuild && open_ && SameResults(hits))
-            return;
-        results_ = std::move(hits);
-        if (highlighted_ >= static_cast<int>(results_.size()))
-            highlighted_ = -1;
-        HideToolTip();
-        tipItem_ = nullptr;
-        if (query.empty())
-        {
-            Close();
-            items_.clear();
-            return;
-        }
-        msimeui::Scene *scene = window_ ? window_->GetScene() : nullptr;
-        if (!scene)
-            return;
-
-        items_.clear();
-        auto column = std::make_shared<Column>(0.0f);
-        for (const SettingsIndexEntry &entry : results_)
-        {
-            auto item = std::make_shared<SearchResultItem>(entry.title, entry.pageTitle, PageIcon(entry.pageId),
-                                                           [this, entry]() { Activate(entry); });
-            item->SetHighlighted(static_cast<int>(items_.size()) == highlighted_);
-            item->SetOnHoverChanged([this](SearchResultItem *hovered, bool entered) { OnItemHover(hovered, entered); });
-            items_.push_back(item);
-            column->Add(item);
-        }
-        if (results_.empty())
-        {
-            TextStyle style;
-            style.size = kFontCaption;
-            auto empty = std::make_shared<Label>(L"找不到相关设置", style, TextRole::Muted);
-            empty->SetMargin({12.0f, 10.0f, 12.0f, 10.0f});
-            column->Add(empty);
-        }
-        auto list = std::make_shared<SearchResultsList>(column);
-        auto popup = std::make_shared<SearchPopup>(list);
-        popup->SetAnchor(field_->GetBounds());
-
-        const bool wasOpen = open_;
-        if (wasOpen)
-            scene->RemovePopup(popup_.get(), false);
-        else
-            // Only one flyout at a time: an open dropdown menu goes away.
-            scene->ClearPopups(true);
-        popup_ = popup;
-        list_ = list.get();
-        SearchPopup *raw = popup.get();
-        scene->AddPopup(popup_, [this, raw]() {
-            // Dismissed from outside: a click elsewhere, or the page switching.
-            if (popup_.get() != raw)
-                return;
-            open_ = false;
-            tipItem_ = nullptr;
-            if (window_)
-                KillTimer(window_->GetHandle(), kSearchTipTimer);
-        });
-        if (!wasOpen)
-            popup_->BeginAppearAnimation(140.0, -3.0f, 0.985f);
-        open_ = true;
-        scene->RelayoutPopups();
-        window_->Invalidate();
-    }
-
-    void Close()
-    {
-        HideToolTip();
-        tipItem_ = nullptr;
-        if (!open_)
-            return;
-        open_ = false;
-        if (msimeui::Scene *scene = window_ ? window_->GetScene() : nullptr)
-            scene->RemovePopup(popup_.get(), false);
-        popup_.reset();
-        list_ = nullptr;
-        if (window_)
-            window_->Invalidate();
-    }
-
-    // A pointer resting on a suggestion whose text is cut off gets the full text after the same
-    // delay as the title bar's tooltips.
-    void OnItemHover(SearchResultItem *item, bool hovered)
-    {
-        if (hovered)
-        {
-            HideToolTip();
-            tipItem_ = item;
-            if (window_ && item->IsTruncated())
-                SetTimer(window_->GetHandle(), kSearchTipTimer, 500, nullptr);
-            return;
-        }
-        if (tipItem_ == item)
-        {
-            tipItem_ = nullptr;
-            HideToolTip();
-        }
-    }
-
-    void HideToolTip()
-    {
-        if (!window_)
-            return;
-        KillTimer(window_->GetHandle(), kSearchTipTimer);
-        if (msimeui::Scene *scene = window_->GetScene())
-            scene->RemovePopup(tip_.get(), false);
-    }
-
-    void Activate(const SettingsIndexEntry &entry)
-    {
-        // Closing drops the flyout the clicked row lives in; keep what the handler needs.
-        const SettingsIndexEntry target = entry;
-        Close();
-        if (onActivate_)
-        {
-            const auto handler = onActivate_;
-            handler(target);
-        }
-    }
-
-    std::shared_ptr<SearchField> field_;
-    std::shared_ptr<SearchPopup> popup_;
-    // The list inside `popup_`, owned by it.
-    SearchResultsList *list_ = nullptr;
-    std::shared_ptr<SearchToolTip> tip_;
-    std::shared_ptr<const std::vector<SettingsIndexEntry>> index_;
-    std::vector<SettingsIndexEntry> results_;
-    // Kept here as well as in the flyout, so a row stays alive through its own click handler.
-    std::vector<std::shared_ptr<SearchResultItem>> items_;
-    // The suggestion under the pointer, waiting for its tooltip; one of `items_`.
-    SearchResultItem *tipItem_ = nullptr;
-    // Suggestion picked with the arrow keys; -1 while none is.
-    int highlighted_ = -1;
-    bool open_ = false;
-    ActivateHandler onActivate_;
-};
-
-class Sidebar : public msimeui::Panel
-{
-  public:
-    using SelectHandler = std::function<void(size_t index)>;
-
-    Sidebar()
-    {
-        AddChild(std::make_shared<SidebarHeader>());
-        search_ = std::make_shared<SidebarSearch>([this](const SettingsIndexEntry &entry) { Activate(entry); });
-        AddChild(search_);
-        const auto &pages = Pages();
-        for (size_t i = 0; i < pages.size(); ++i)
-        {
-            auto item = std::make_shared<NavItem>(this, i, pages[i].title, pages[i].icon);
-            items_.push_back(item);
-            AddChild(item);
-        }
-    }
-
-    SidebarSearch *Search()
-    {
-        return search_.get();
-    }
-
-    // Jumps to an arbitrary row, rather than a sidebar page: switches to the entry's page and asks
-    // the window to scroll the row into view.
-    void SetOnActivateEntry(std::function<void(const SettingsIndexEntry &entry)> handler)
-    {
-        onActivateEntry_ = std::move(handler);
-    }
-
-    void SetOnSelect(SelectHandler handler)
-    {
-        onSelect_ = std::move(handler);
-    }
-
-    void Select(size_t index, bool animate)
-    {
-        if (index >= items_.size())
-            return;
-        for (size_t i = 0; i < items_.size(); ++i)
-            items_[i]->SetSelected(i == index);
-        selected_ = index;
-        const bool reduceMotion = []() {
-            BOOL enabled = TRUE;
-            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0);
-            return !enabled;
-        }();
-        if (!hasLayout_)
-        {
-            pendingSnap_ = true;
-        }
-        else if (!positioned_ || !animate || reduceMotion)
-        {
-            // Snap now: an unchanged sidebar keeps its arrange cache, so Arrange may not
-            // run again to take a pending snap.
-            indicator_.Snap(TargetOffset(index));
-            positioned_ = true;
-            pendingSnap_ = false;
-        }
-        else
-        {
-            // sidebar.ts: the bar glides from where it is now; nearby items get a shorter
-            // move so the strong ease-out does not linger at the end.
-            const double now = msimeui::NowMs();
-            const float from = indicator_.Value(now);
-            const float to = TargetOffset(index);
-            const double duration = std::round(std::min(280.0, std::max(140.0, 110.0 + std::fabs(to - from) * 0.9)));
-            indicator_.Start(from, to, duration, msimeui::Easing{0.22f, 1.0f, 0.36f, 1.0f}, now);
-        }
-        if (window_)
-            window_->RequestAnimationFrame();
-        InvalidateVisual();
-    }
-
-    void Activate(size_t index)
-    {
-        if (index == selected_)
-            return;
-        Select(index, true);
-        if (onSelect_)
-        {
-            const auto handler = onSelect_;
-            handler(index);
-        }
-    }
-
-    // A search hit: switch to its page, then hand the entry to the window so it can scroll.
-    void Activate(const SettingsIndexEntry &entry)
-    {
-        if (onActivateEntry_)
-            onActivateEntry_(entry);
-    }
-
-    SizeF Measure(const SizeF &availableSize) override
-    {
-        // padding 12px 0; 8px of the 200px are the stable scrollbar gutter.
-        const float width = std::max(availableSize.width - kScrollbarWidth, 0.0f);
-        float height = 12.0f;
-        for (const auto &child : children_)
-            height += child->MeasureInLayout({width, availableSize.height}).height;
-        return {availableSize.width, height + 12.0f};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-        const float width = std::max(finalRect.width - kScrollbarWidth, 0.0f);
-        float y = finalRect.y + 12.0f;
-        for (const auto &child : children_)
-        {
-            const SizeF size = child->MeasureInLayout({width, finalRect.height});
-            child->ArrangeInLayout({finalRect.x, y, width, size.height});
-            y += size.height;
-        }
-        hasLayout_ = true;
-        if (pendingSnap_ || !indicator_.IsRunning(msimeui::NowMs()))
-        {
-            // On resize the bar jumps to the active item (`animate: false`).
-            indicator_.Snap(TargetOffset(selected_));
-            positioned_ = true;
-            pendingSnap_ = false;
-        }
-    }
-
-    void Render(msimeui::DeviceResources &dr) override
-    {
-        for (const auto &child : children_)
-        {
-            if (dr.IsVisible(Inflate(child->GetBounds(), 4.0f)))
-                child->Render(dr);
-        }
-        if (!positioned_ || selected_ >= items_.size())
-            return;
-        const double now = window_ ? window_->GetFrameTime() : msimeui::NowMs();
-        const float offset = indicator_.Value(now);
-        if (indicator_.IsRunning(now) && window_)
-            window_->RequestAnimationFrame();
-        // .active-indicator: 4x22, fully rounded, 2px left of the item's edge.
-        const RectF bar = {bounds_.x + 8.0f - 2.0f, bounds_.y + offset, 4.0f, 22.0f};
-        ID2D1RenderTarget *target = dr.GetRenderTarget();
-        if (ID2D1SolidColorBrush *brush = dr.GetSolidColorBrush(CurrentPalette().accent))
-            target->FillRoundedRectangle(D2D1::RoundedRect(ToD2D(bar), 2.0f, 2.0f), brush);
-    }
-
-  private:
-    float TargetOffset(size_t index) const
-    {
-        if (index >= items_.size())
-            return 0.0f;
-        const RectF &item = items_[index]->GetBounds();
-        return item.y - bounds_.y + (item.height - 22.0f) * 0.5f;
-    }
-
-    std::vector<std::shared_ptr<NavItem>> items_;
-    std::shared_ptr<SidebarSearch> search_;
-    SelectHandler onSelect_;
-    std::function<void(const SettingsIndexEntry &entry)> onActivateEntry_;
-    size_t selected_ = 0;
-    msimeui::Tween indicator_{0.0f};
-    bool positioned_ = false;
-    bool pendingSnap_ = true;
-    bool hasLayout_ = false;
-};
-
-bool NavItem::OnMouseUp(const POINT &point, WPARAM)
-{
-    if (!pressed_)
-        return false;
-    pressed_ = false;
-    InvalidateVisual();
-    if (window_ && HitTest(window_->ClientPixelsToDips(point)))
-        owner_->Activate(index_);
-    return true;
-}
-
-// ---------------------------------------------------------------------------------
-// Overlays: `.dict-toast` and `.dict-modal`.
+// Toasts report settings actions.
 // ---------------------------------------------------------------------------------
 class ToastView : public msimeui::Visual
 {
@@ -1478,7 +402,7 @@ class ToastView : public msimeui::Visual
         const float width =
             std::clamp(16.0f + 24.0f + 10.0f + std::max(text.width, 180.0f) + 42.0f + 2.0f, 280.0f, 430.0f);
         const float height = std::max(58.0f, text.height + 24.0f + 2.0f);
-        const float centerX = bounds_.x + bounds_.width * 0.5f + kSidebarWidth * 0.5f;
+        const float centerX = bounds_.x + bounds_.width * 0.5f;
         return {std::round(centerX - width * 0.5f), bounds_.y + bounds_.height - 41.0f - height, width, height};
     }
 
@@ -1696,7 +620,7 @@ class ModalLayer : public msimeui::Visual
     SizeF Measure(const SizeF &availableSize) override
     {
         if (dialog_)
-            dialog_->MeasureInLayout({std::max(availableSize.width - kSidebarWidth, 0.0f), availableSize.height});
+            dialog_->MeasureInLayout({availableSize.width, availableSize.height});
         return availableSize;
     }
 
@@ -1706,8 +630,7 @@ class ModalLayer : public msimeui::Visual
         if (!dialog_)
             return;
         // padding-left: var(--sidebar-width); the dialog is centered in what remains.
-        const RectF area = {finalRect.x + kSidebarWidth, finalRect.y, std::max(finalRect.width - kSidebarWidth, 0.0f),
-                            finalRect.height};
+        const RectF area = {finalRect.x, finalRect.y, finalRect.width, finalRect.height};
         const SizeF size = dialog_->MeasureInLayout({area.width, area.height});
         dialog_->ArrangeInLayout({std::round(area.x + (area.width - size.width) * 0.5f),
                                   std::round(area.y + (area.height - size.height) * 0.5f), size.width, size.height});
@@ -1886,169 +809,58 @@ class SplashView : public msimeui::Visual
     bool finished_ = false;
 };
 
-// What a search hit highlights: the SettingRow its title belongs to, or, for a title that heads a
-// block of its own (a form field, a heading over a list of options), that block.
-msimeui::Visual *HighlightTarget(msimeui::Visual &title)
-{
-    for (msimeui::Visual *visual = &title; visual; visual = visual->GetParentVisual())
-    {
-        if (dynamic_cast<SettingRow *>(visual))
-            return visual;
-    }
-    msimeui::Visual *parent = title.GetParentVisual();
-    return parent ? parent : &title;
-}
-
-// The accent pulse on the setting a search jumped to, like the highlight Windows Settings puts on
-// the card a search opened. It is drawn over the page by the root rather than by the setting, so
-// any target works, and it follows the target's bounds while the page scrolls.
-class SearchHighlight : public msimeui::Visual
-{
-  public:
-    // `title` keeps the target's page alive for the check; `target` is its row or block.
-    void Start(const std::shared_ptr<msimeui::Visual> &title, msimeui::Visual *target)
-    {
-        title_ = title;
-        target_ = target;
-        reducedMotion_ = !SystemAnimationsEnabled();
-        startMs_ = msimeui::NowMs();
-        if (window_)
-            window_->RequestAnimationFrame();
-    }
-
-    // The page it was on went away; its bounds no longer mean anything on screen.
-    void Stop()
-    {
-        startMs_ = -1.0;
-        target_ = nullptr;
-        title_.reset();
-    }
-
-    void RenderOver(msimeui::DeviceResources &dr, const RectF &clip)
-    {
-        if (startMs_ < 0.0)
-            return;
-        const double now = window_ ? window_->GetFrameTime() : msimeui::NowMs();
-        const double elapsed = std::max(0.0, now - startMs_);
-        const double duration = reducedMotion_ ? kStillMs : kPulseMs * kPulses;
-        if (elapsed >= duration || title_.expired())
-        {
-            startMs_ = -1.0;
-            target_ = nullptr;
-            return;
-        }
-        // Raised cosine per pulse: starts and ends at nothing, peaks halfway. With animations
-        // turned off it holds still, then goes in one step.
-        const float strength =
-            reducedMotion_ ? 1.0f
-                           : static_cast<float>(0.5 - 0.5 * std::cos(2.0 * 3.14159265358979 * elapsed / kPulseMs));
-        // Reaches into the section padding so the highlight frames the setting instead of
-        // touching its text.
-        const RectF bounds = target_->GetBounds();
-        const RectF box = {bounds.x - 12.0f, bounds.y - 4.0f, bounds.width + 24.0f, bounds.height + 8.0f};
-        const Palette &p = CurrentPalette();
-        dr.PushClip(clip);
-        FillRounded(dr, box, 6.0f, WithAlpha(p.accent, kFillAlpha * strength));
-        StrokeRounded(dr, box, 6.0f, WithAlpha(p.accent, kStrokeAlpha * strength), 1.0f);
-        dr.PopClip();
-        if (window_)
-            window_->RequestAnimationFrame();
-    }
-
-    SizeF Measure(const SizeF &) override
-    {
-        return {};
-    }
-
-    void Arrange(const RectF &finalRect) override
-    {
-        bounds_ = finalRect;
-    }
-
-    void Render(msimeui::DeviceResources &) override
-    {
-    }
-
-  private:
-    static constexpr double kPulseMs = 700.0;
-    static constexpr int kPulses = 2;
-    static constexpr double kStillMs = 1200.0;
-    // Over the content, so the fill stays faint enough to read the text through.
-    static constexpr float kFillAlpha = 0.12f;
-    static constexpr float kStrokeAlpha = 0.6f;
-
-    std::weak_ptr<msimeui::Visual> title_;
-    msimeui::Visual *target_ = nullptr;
-    double startMs_ = -1.0;
-    bool reducedMotion_ = false;
-};
-
-// ---------------------------------------------------------------------------------
-// Root: title bar, sidebar, content and the overlays, laid out like `.main`.
-// ---------------------------------------------------------------------------------
 class RootPanel : public msimeui::Panel
 {
   public:
-    RootPanel(std::shared_ptr<TitleBar> titleBar, std::shared_ptr<msimeui::ScrollViewer> sidebar,
+    RootPanel(std::shared_ptr<TitleBar> titleBar, std::shared_ptr<Row> pageTabs,
               std::shared_ptr<msimeui::ScrollViewer> content, std::shared_ptr<ModalLayer> modal,
-              std::shared_ptr<ToastView> toast, std::shared_ptr<SplashView> splash,
-              std::shared_ptr<SearchHighlight> highlight)
-        : titleBar_(std::move(titleBar)), sidebar_(std::move(sidebar)), content_(std::move(content)),
-          modal_(std::move(modal)), toast_(std::move(toast)), splash_(std::move(splash)),
-          highlight_(std::move(highlight))
+              std::shared_ptr<ToastView> toast, std::shared_ptr<SplashView> splash)
+        : titleBar_(std::move(titleBar)), pageTabs_(std::move(pageTabs)), content_(std::move(content)),
+          modal_(std::move(modal)), toast_(std::move(toast)), splash_(std::move(splash))
     {
         AddChild(titleBar_);
-        AddChild(sidebar_);
+        AddChild(pageTabs_);
         AddChild(content_);
         AddChild(toast_);
         AddChild(modal_);
         AddChild(splash_);
-        // Not laid out: it draws over the content at the bounds of whatever it highlights.
-        AddChild(highlight_);
         content_->SetVerticalAlignment(msimeui::VerticalAlignment::Stretch);
-        sidebar_->SetVerticalAlignment(msimeui::VerticalAlignment::Stretch);
     }
 
     SizeF Measure(const SizeF &availableSize) override
     {
-        const Columns c = Split(availableSize);
+        const float bodyHeight = std::max(availableSize.height - kTitleBarHeight, 0.0f);
         titleBar_->MeasureInLayout({availableSize.width, kTitleBarHeight});
-        sidebar_->MeasureInLayout({c.sidebarWidth, c.bodyHeight});
-        content_->MeasureInLayout({c.contentWidth, c.bodyHeight - 2.0f});
-        modal_->MeasureInLayout({availableSize.width, c.bodyHeight});
+        pageTabs_->MeasureInLayout({availableSize.width, kPageTabsHeight});
+        content_->MeasureInLayout({availableSize.width, std::max(bodyHeight - kPageTabsHeight, 0.0f)});
+        modal_->MeasureInLayout({availableSize.width, bodyHeight});
         toast_->MeasureInLayout(availableSize);
-        splash_->MeasureInLayout({availableSize.width, c.bodyHeight});
+        splash_->MeasureInLayout({availableSize.width, bodyHeight});
         return availableSize;
     }
 
     void Arrange(const RectF &finalRect) override
     {
         bounds_ = finalRect;
-        const Columns c = Split({finalRect.width, finalRect.height});
+        const float bodyY = finalRect.y + kTitleBarHeight;
+        const float bodyHeight = std::max(finalRect.height - kTitleBarHeight, 0.0f);
         titleBar_->ArrangeInLayout({finalRect.x, finalRect.y, finalRect.width, kTitleBarHeight});
-        sidebar_->ArrangeInLayout({finalRect.x, finalRect.y + kTitleBarHeight, c.sidebarWidth, c.bodyHeight});
-        // #content-container { margin-top: 2px }
-        content_->ArrangeInLayout({finalRect.x + c.sidebarWidth, finalRect.y + kTitleBarHeight + 2.0f, c.contentWidth,
-                                   std::max(c.bodyHeight - 2.0f, 0.0f)});
-        modal_->ArrangeInLayout({finalRect.x, finalRect.y + kTitleBarHeight, finalRect.width, c.bodyHeight});
+        pageTabs_->ArrangeInLayout({finalRect.x, bodyY, finalRect.width, kPageTabsHeight});
+        content_->ArrangeInLayout(
+            {finalRect.x, bodyY + kPageTabsHeight, finalRect.width, std::max(bodyHeight - kPageTabsHeight, 0.0f)});
+        modal_->ArrangeInLayout({finalRect.x, bodyY, finalRect.width, bodyHeight});
         toast_->ArrangeInLayout(finalRect);
-        splash_->ArrangeInLayout({finalRect.x, finalRect.y + kTitleBarHeight, finalRect.width, c.bodyHeight});
+        splash_->ArrangeInLayout({finalRect.x, bodyY, finalRect.width, bodyHeight});
     }
 
     void Render(msimeui::DeviceResources &dr) override
     {
-        // The page content gets ClearType like in the browser, where it is painted into
-        // the opaque root layer; the sidebar, title bar and overlays are composited
-        // layers of their own there and get grayscale text.
-        const bool covered = splash_->Covers();
-        if (!covered)
+        if (!splash_->Covers())
         {
             content_->Render(dr);
-            highlight_->RenderOver(dr, content_->GetBounds());
+            pageTabs_->Render(dr);
         }
         ScopedTextAntialias grayscale(dr, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        if (!covered)
-            sidebar_->Render(dr);
         titleBar_->Render(dr);
         toast_->Render(dr);
         modal_->Render(dr);
@@ -2066,7 +878,7 @@ class RootPanel : public msimeui::Panel
             return hit;
         if (msimeui::Visual *hit = toast_->FindVisualAt(point))
             return hit;
-        if (msimeui::Visual *hit = sidebar_->FindVisualAt(point))
+        if (msimeui::Visual *hit = pageTabs_->FindVisualAt(point))
             return hit;
         if (msimeui::Visual *hit = content_->FindVisualAt(point))
             return hit;
@@ -2079,34 +891,18 @@ class RootPanel : public msimeui::Panel
             return nullptr;
         if (modal_->IsOpen())
             return point.y >= kTitleBarHeight ? modal_->FindFocusableAt(point) : nullptr;
-        if (msimeui::Visual *hit = sidebar_->FindFocusableAt(point))
+        if (msimeui::Visual *hit = pageTabs_->FindFocusableAt(point))
             return hit;
         return content_->FindFocusableAt(point);
     }
 
   private:
-    struct Columns
-    {
-        float sidebarWidth;
-        float contentWidth;
-        float bodyHeight;
-    };
-
-    static Columns Split(const SizeF &size)
-    {
-        // #sidebar-container { flex: 1 } vs #content-container { flex: 4 }, the sidebar
-        // never narrower than its 200px content.
-        const float sidebar = std::max(kSidebarWidth, std::floor(size.width / 5.0f));
-        return {sidebar, std::max(size.width - sidebar, 0.0f), std::max(size.height - kTitleBarHeight, 0.0f)};
-    }
-
     std::shared_ptr<TitleBar> titleBar_;
-    std::shared_ptr<msimeui::ScrollViewer> sidebar_;
+    std::shared_ptr<Row> pageTabs_;
     std::shared_ptr<msimeui::ScrollViewer> content_;
     std::shared_ptr<ModalLayer> modal_;
     std::shared_ptr<ToastView> toast_;
     std::shared_ptr<SplashView> splash_;
-    std::shared_ptr<SearchHighlight> highlight_;
 };
 
 bool IsCaptionButton(WPARAM hit)
@@ -2146,27 +942,30 @@ class SettingsWindowImpl : public HostServices
         window_->SetBackgroundColor(CurrentPalette().chromeBg);
         window_->StartCaretTimer();
         window_->GetDeviceResources().SetAnimationsEnabled(SystemAnimationsEnabled());
-        skinpreview::SetImageLoadWindow(hwnd_);
 
         titleBar_ = std::make_shared<TitleBar>();
-        sidebar_ = std::make_shared<Sidebar>();
-        sidebarScroll_ = std::make_shared<msimeui::ScrollViewer>(sidebar_);
-        sidebarScroll_->SetAppearance(WebKitScrollbar(0.0f));
+        auto pageTabs = std::make_shared<Row>(8.0f);
+        pageTabs->SetJustify(Row::Justify::Center);
+        const auto &pages = Pages();
+        for (size_t i = 0; i < pages.size(); ++i)
+        {
+            auto tab = std::make_shared<Button>(pages[i].title, ButtonKind::Soft);
+            tab->SetFontSize(14.0f);
+            tab->SetHeight(33.0f);
+            tab->SetMinWidth(96.0f);
+            tab->SetOnClick([this, i] { ShowPageIndex(i); });
+            pageTabs->Add(tab);
+            tabs_.push_back(std::move(tab));
+        }
         pageHost_ = std::make_shared<msimeui::Container>();
-        // #content-container: padding 12px 24px 12px 16px around the 900px column.
         auto column = std::make_shared<CenteredColumn>(pageHost_, kContentMaxWidth);
-        column->SetPadding({16.0f, 12.0f, 24.0f, 12.0f});
+        column->SetPadding({20.0f, 8.0f, 12.0f, 16.0f});
         contentScroll_ = std::make_shared<msimeui::ScrollViewer>(column);
         contentScroll_->SetAppearance(WebKitScrollbar(kScrollbarWidth));
         modal_ = std::make_shared<ModalLayer>();
         toast_ = std::make_shared<ToastView>();
         splash_ = std::make_shared<SplashView>();
-        highlight_ = std::make_shared<SearchHighlight>();
-        root_ =
-            std::make_shared<RootPanel>(titleBar_, sidebarScroll_, contentScroll_, modal_, toast_, splash_, highlight_);
-
-        sidebar_->SetOnSelect([this](size_t index) { ShowPageIndex(index, false); });
-        sidebar_->SetOnActivateEntry([this](const SettingsIndexEntry &entry) { ActivateSearchEntry(entry); });
+        root_ = std::make_shared<RootPanel>(titleBar_, pageTabs, contentScroll_, modal_, toast_, splash_);
 
         auto scene = std::make_unique<msimeui::Scene>();
         scene->SetRoot(root_);
@@ -2177,9 +976,6 @@ class SettingsWindowImpl : public HostServices
                      SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         model_.Post("configRequest");
         ShowPage(initialPage.empty() ? std::string("input") : initialPage);
-        // Fill in the pages the user has not opened, one per tick, so search covers the whole
-        // settings tree rather than only what has been visited this session.
-        SetTimer(hwnd_, kIndexPageTimer, 1, nullptr);
         if (model_.HasConfig())
             splash_->Dismiss();
         else
@@ -2188,11 +984,8 @@ class SettingsWindowImpl : public HostServices
 
     ~SettingsWindowImpl() override
     {
-        skinpreview::SetImageLoadWindow(nullptr);
         KillTimer(hwnd_, kToolTipTimer);
-        KillTimer(hwnd_, kSearchTipTimer);
         KillTimer(hwnd_, kToastTimer);
-        KillTimer(hwnd_, kImageFrameTimer);
         KillTimer(hwnd_, kSplashTimer);
     }
 
@@ -2287,166 +1080,41 @@ class SettingsWindowImpl : public HostServices
     void ShowPage(const std::string &pageId)
     {
         const auto &pages = Pages();
-        for (size_t i = 0; i < pages.size(); ++i)
-        {
-            if (pageId == pages[i].id)
-            {
-                sidebar_->Select(i, current_ != static_cast<size_t>(-1));
-                ShowPageIndex(i, true);
-                return;
-            }
-        }
+        const auto page =
+            std::find_if(pages.begin(), pages.end(), [&pageId](const PageInfo &entry) { return pageId == entry.id; });
+        if (page != pages.end())
+            ShowPageIndex(static_cast<size_t>(page - pages.begin()));
+        else if (current_ == static_cast<size_t>(-1))
+            ShowPageIndex(0);
     }
 
-    void ShowPageIndex(size_t index, bool fromHost)
+    void ShowPageIndex(size_t index)
     {
-        (void)fromHost;
         const auto &pages = Pages();
         if (index >= pages.size() || index == current_)
             return;
         current_ = index;
-        highlight_->Stop();
+        for (size_t i = 0; i < tabs_.size(); ++i)
+            tabs_[i]->SetActive(i == index);
         window_->GetScene()->ClearPopups(true);
         modal_->Close();
         auto &page = pageCache_[index];
         if (!page)
-            page = BuildPageAndIndex(index);
+            page = pages[index].build(context_);
         pageHost_->SetChild(page);
         page->Attach(window_.get());
-        // All pages share one scroller; a new page starts at the top.
         contentScroll_->SetScrollOffset(0.0f);
-        window_->FocusVisual(nullptr);
+        window_->FocusVisual(tabs_[index].get());
         window_->Relayout();
         window_->RefreshHover();
-    }
-
-    // Builds a page under an index scope, so every row it creates is recorded, and hands it back
-    // for the cache.
-    //
-    // Indexed pages stay in `pageCache_` rather than being thrown away after their rows are
-    // collected. The index points at the page's rows, so a click has to scroll the very row that
-    // is on screen; a page held only long enough to read its titles would hand back rows that no
-    // longer exist. Holding one page per settings page costs what visiting them all costs, which
-    // is what `pageCache_` already did, and a builder does not decode images or query the
-    // dictionary on its own: those happen on first render and on user action.
-    VisualPtr BuildPageAndIndex(size_t index)
-    {
-        const auto &pages = Pages();
-        const std::string pageId = pages[index].id;
-        const std::wstring pageTitle = pages[index].title;
-        auto slice = std::make_shared<std::vector<SettingsIndexEntry>>();
-        VisualPtr built;
-        {
-            SettingsIndexScope scope(pageId, [slice, pageId, pageTitle](const SettingsIndexScope::Row &row) {
-                // A page that heads a block with the same words as the row under it ("联想模式"
-                // over the 联想模式 row) would list the setting twice; the first one stays.
-                for (SettingsIndexEntry &existing : *slice)
-                {
-                    if (existing.title != row.title)
-                        continue;
-                    if (existing.description.empty())
-                        existing.description = row.description;
-                    return;
-                }
-                slice->push_back({pageId, pageTitle, row.title, row.description, row.target});
-            });
-            built = pages[index].build(context_);
-        }
-        // A rebuild of this page replaces whatever it contributed before.
-        pageEntries_.erase(std::remove_if(pageEntries_.begin(), pageEntries_.end(),
-                                          [&pageId](const std::shared_ptr<std::vector<SettingsIndexEntry>> &entry) {
-                                              return !entry->empty() && entry->front().pageId == pageId;
-                                          }),
-                           pageEntries_.end());
-        pageEntries_.push_back(std::move(slice));
-        RebuildSearchIndex();
-        return built;
-    }
-
-    // Flattens per-page entry lists into the vector the search box reads.
-    void RebuildSearchIndex()
-    {
-        auto flat = std::make_shared<std::vector<SettingsIndexEntry>>();
-        for (const auto &pageEntries : pageEntries_)
-        {
-            for (const SettingsIndexEntry &entry : *pageEntries)
-            {
-                if (!entry.target.expired())
-                    flat->push_back(entry);
-            }
-        }
-        searchIndex_ = std::move(flat);
-        if (sidebar_)
-            sidebar_->Search()->SetIndex(searchIndex_);
-    }
-
-    // Builds the pages nobody has opened yet, one per timer tick, so every setting is findable
-    // from the first keystroke. A page builder is a few hundred control constructions; sixteen of
-    // them in one go would stall the first frame, so they are spread over ticks once the window is
-    // already up and responsive.
-    void IndexNextPage()
-    {
-        const auto &pages = Pages();
-        while (nextIndexPage_ < pages.size())
-        {
-            const size_t index = nextIndexPage_++;
-            // Built already: either it is on screen, or the indexer got to it earlier. Both are
-            // in `pageCache_`, so membership is the only test needed and a page cannot be skipped
-            // just because it happens to be the one showing.
-            if (pageCache_.count(index) != 0)
-                continue;
-            pageCache_[index] = BuildPageAndIndex(index);
-            return;
-        }
-        KillTimer(hwnd_, kIndexPageTimer);
-    }
-
-    // Switches to the entry's page, opens the collapsed group the row sits in, scrolls the row to
-    // the middle of the view and flashes it.
-    void ActivateSearchEntry(const SettingsIndexEntry &entry)
-    {
-        const auto &pages = Pages();
-        for (size_t i = 0; i < pages.size(); ++i)
-        {
-            if (entry.pageId != pages[i].id)
-                continue;
-            // The sidebar follows, as if its item had been clicked.
-            sidebar_->Select(i, current_ != static_cast<size_t>(-1));
-            ShowPageIndex(i, false);
-            auto title = entry.target.lock();
-            if (!title)
-                return;
-            const bool shown = RevealInAncestors(*title);
-            // Expanding a group moves everything under it: lay out again before reading where
-            // the setting now is.
-            window_->Relayout();
-            if (!shown)
-                return;
-            msimeui::Visual *setting = HighlightTarget(*title);
-            const RectF target = setting->GetBounds();
-            const RectF view = contentScroll_->GetBounds();
-            contentScroll_->SetScrollOffset(contentScroll_->GetScrollOffset() + (target.y + target.height * 0.5f) -
-                                            (view.y + view.height * 0.5f));
-            window_->Relayout();
-            highlight_->Start(title, setting);
-            window_->RefreshHover();
-            return;
-        }
     }
 
     void RebuildPages()
     {
         const size_t current = current_;
         pageCache_.clear();
-        // Every cached page is gone, so its rows are too and the index has to be dropped with it.
-        pageEntries_.clear();
-        RebuildSearchIndex();
         current_ = static_cast<size_t>(-1);
-        // Re-index from the start: the pages that were indexed before the rebuild no longer exist.
-        nextIndexPage_ = 0;
-        if (current < Pages().size())
-            ShowPageIndex(current, true);
-        SetTimer(hwnd_, kIndexPageTimer, 1, nullptr);
+        ShowPageIndex(current);
     }
 
     void OnHostMessage(const std::wstring &message)
@@ -2467,7 +1135,6 @@ class SettingsWindowImpl : public HostServices
         themed_ = true;
         SetCurrentPalette(light);
         window_->SetBackgroundColor(CurrentPalette().chromeBg);
-        sidebarScroll_->SetAppearance(WebKitScrollbar(0.0f));
         contentScroll_->SetAppearance(WebKitScrollbar(kScrollbarWidth));
         window_->Invalidate();
     }
@@ -2487,13 +1154,6 @@ class SettingsWindowImpl : public HostServices
     {
         if (HandleCaption(message, wParam, lParam, result))
             return true;
-        if (message == BackgroundJobMessage())
-        {
-            CompleteBackgroundJob(wParam);
-            result = 0;
-            return true;
-        }
-
         switch (message)
         {
         case WM_ERASEBKGND:
@@ -2526,15 +1186,6 @@ class SettingsWindowImpl : public HostServices
                 result = 0;
                 return true;
             }
-            if (wParam == kSearchTipTimer)
-            {
-                if (sidebar_)
-                    sidebar_->Search()->ShowPendingToolTip();
-                else
-                    KillTimer(hwnd_, kSearchTipTimer);
-                result = 0;
-                return true;
-            }
             if (wParam == kToastTimer)
             {
                 toast_->Hide();
@@ -2548,19 +1199,6 @@ class SettingsWindowImpl : public HostServices
                 result = 0;
                 return true;
             }
-            if (wParam == kIndexPageTimer)
-            {
-                IndexNextPage();
-                result = 0;
-                return true;
-            }
-            if (wParam == kImageFrameTimer)
-            {
-                KillTimer(hwnd_, kImageFrameTimer);
-                window_->Invalidate();
-                result = 0;
-                return true;
-            }
             if (wParam == 1)
             {
                 result = window_->DispatchImportedMessage(message, wParam, lParam);
@@ -2571,19 +1209,6 @@ class SettingsWindowImpl : public HostServices
             if (wParam == VK_ESCAPE && modal_->IsOpen() && window_->GetScene())
             {
                 modal_->Dismiss();
-                result = 0;
-                return true;
-            }
-            // Ctrl+F focuses the settings search, so the box is reachable without the mouse and
-            // without having to tab through the page that happens to be open.
-            if (wParam == 'F' && (GetKeyState(VK_CONTROL) & 0x8000) && sidebar_)
-            {
-                sidebar_->Search()->Focus();
-                result = 0;
-                return true;
-            }
-            if (sidebar_ && sidebar_->Search()->HandleKey(wParam))
-            {
                 result = 0;
                 return true;
             }
@@ -2608,7 +1233,6 @@ class SettingsWindowImpl : public HostServices
         case WM_PAINT:
             result = window_->DispatchImportedMessage(message, wParam, lParam);
             painted_ = true;
-            ScheduleImageFrame();
             return true;
         case WM_SETTINGCHANGE:
             if (wParam == SPI_SETCLIENTAREAANIMATION)
@@ -2649,22 +1273,6 @@ class SettingsWindowImpl : public HostServices
         LRESULT pressed = HTNOWHERE;
         bool tracking = false;
     };
-
-    // The frame just drawn asked for the next frame of an animated image: repaint then. An
-    // animation off screen (another page, a hidden or minimized window) is not drawn and
-    // so asks for nothing, which stops the timer by itself.
-    void ScheduleImageFrame()
-    {
-        const auto deadline = window_->GetDeviceResources().GetNextAnimationDeadline();
-        if (!deadline)
-        {
-            KillTimer(hwnd_, kImageFrameTimer);
-            return;
-        }
-        const auto wait =
-            std::chrono::ceil<std::chrono::milliseconds>(*deadline - msimeui::DeviceResources::AnimationClock::now());
-        SetTimer(hwnd_, kImageFrameTimer, static_cast<UINT>((std::max)(wait.count(), 1LL)), nullptr);
-    }
 
     void SetCaptionButtonState(LRESULT hot, LRESULT pressed)
     {
@@ -2759,21 +1367,14 @@ class SettingsWindowImpl : public HostServices
     PageContext context_;
     std::unique_ptr<msimeui::Window> window_;
     std::shared_ptr<TitleBar> titleBar_;
-    std::shared_ptr<Sidebar> sidebar_;
-    std::shared_ptr<msimeui::ScrollViewer> sidebarScroll_;
+    std::vector<std::shared_ptr<Button>> tabs_;
     std::shared_ptr<msimeui::Container> pageHost_;
     std::shared_ptr<msimeui::ScrollViewer> contentScroll_;
-    std::shared_ptr<SearchHighlight> highlight_;
     std::shared_ptr<ModalLayer> modal_;
     std::shared_ptr<ToastView> toast_;
     std::shared_ptr<SplashView> splash_;
     std::shared_ptr<RootPanel> root_;
     std::map<size_t, VisualPtr> pageCache_;
-    // Per-page search entries, one list per built page, flattened into `searchIndex_`.
-    std::vector<std::shared_ptr<std::vector<SettingsIndexEntry>>> pageEntries_;
-    std::shared_ptr<const std::vector<SettingsIndexEntry>> searchIndex_;
-    // Next page for the background indexer, which fills in the pages the user has not opened.
-    size_t nextIndexPage_ = 0;
     size_t current_ = static_cast<size_t>(-1);
     CaptionState caption_;
     bool themed_ = false;

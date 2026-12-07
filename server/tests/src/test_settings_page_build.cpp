@@ -52,10 +52,7 @@ class NullHost : public HostServices
 };
 } // namespace
 
-// 设置窗口打开后，索引器会把还没被访问过的页面逐个建出来，只为收集搜索索引
-// （native_settings_window.cpp 的 BuildPageAndIndex / IndexNextPage）。builder 因此只搭控件：
-// 查词库、解码图片这类动作会为一张用户没打开的页面付出代价，失败时还会在无关页面上弹提示。
-// 词典面板的首次查询就挂在页面 Attach 上，而不是构造函数。
+// 页面构建只创建控件，打开设置页本身不向宿主发送消息。
 TEST_CASE(BuildingEverySettingsPageSendsNoMessage)
 {
     SettingsWindowHarness window(96.0f, {800.0f, 1200.0f});
@@ -64,15 +61,19 @@ TEST_CASE(BuildingEverySettingsPageSendsNoMessage)
     SettingsModel model([&sent](const std::string &message) { sent.push_back(message); });
     PageContext context(model, host);
 
+    const auto &pages = native_settings::Pages();
+    REQUIRE_EQ(pages.size(), static_cast<std::size_t>(3));
+    REQUIRE_EQ(std::string(pages[0].id), std::string("input"));
+    REQUIRE_EQ(std::string(pages[1].id), std::string("translation-settings"));
+    REQUIRE_EQ(std::string(pages[2].id), std::string("appearance"));
+
     std::vector<std::string> offenders;
-    for (const native_settings::PageInfo &page : native_settings::Pages())
+    for (const native_settings::PageInfo &page : pages)
     {
         REQUIRE(page.build != nullptr);
         sent.clear();
         const VisualPtr visual = page.build(context);
         REQUIRE(visual != nullptr);
-        // 建页面期间发给宿主的任何消息都意味着索引器替用户触发了它。一次列出全部违规页面，
-        // 否则修掉一个才能看见下一个。
         if (!sent.empty())
             offenders.push_back(std::string(page.id) + " posted " + sent.front());
     }

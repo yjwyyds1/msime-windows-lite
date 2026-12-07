@@ -41,14 +41,14 @@ surface = "#202020"
 border = "#9b9b9b2e"
 text = "#E9E8E8"
 number = "#e9e8e89d"
-accent = "#6B69D6"
+accent = "#227A6D"
 selected = "#3e3e3eb9"
 hover = "#414141"
 show_selected_bar = true
-# 单词 Notion Purple，与强调色同一色相；词性 Notion Pink。
-translation = "#9A6DD7"
-translation_pos = "#E255A180"
-translation_separator = "#9A6DD773"
+# 英文释义与选中强调色使用同一色系。
+translation = "#8CD5C5"
+translation_pos = "#8CD5C5B3"
+translation_separator = "#8CD5C573"
 
 [candidate.dark.menu]
 background = "#2D2D2D"
@@ -61,19 +61,19 @@ surface = "#FFFFFF"
 border = "rgba(0, 0, 0, 0.12)"
 text = "#1A1A1A"
 number = "rgba(26, 26, 26, 0.55)"
-accent = "#6B69D6"
-selected = "#E8E8E8"
-hover = "#ECECEC"
+accent = "#227A6D"
+selected = "#E3F2ED"
+hover = "#EDF5F2"
 show_selected_bar = true
-translation = "#6940A5"
-translation_pos = "#AD1A7280"
-translation_separator = "#6940A573"
+translation = "#226F64"
+translation_pos = "#226F6499"
+translation_separator = "#226F6473"
 
 [candidate.light.menu]
 background = "#FFFFFF"
 border = "rgba(0, 0, 0, 0.12)"
 text = "#1A1A1A"
-hover = "#ECECEC"
+hover = "#EDF5F2"
 
 [toolbar]
 corner_radius_dip = 8
@@ -85,7 +85,7 @@ border = "rgba(255, 255, 255, 0.15)"
 icon = "#FFFFFF"
 hover = "rgba(255, 255, 255, 0.10)"
 divider = "rgba(255, 255, 255, 0.15)"
-handle = "#6B69D6"
+handle = "#227A6D"
 
 [toolbar.light]
 background = "#FFFFFF"
@@ -93,4 +93,4 @@ border = "rgba(0, 0, 0, 0.12)"
 icon = "#1A1A1A"
 hover = "rgba(0, 0, 0, 0.08)"
 divider = "rgba(0, 0, 0, 0.12)"
-handle = "#6B69D6"
+handle = "#227A6D"

@@ -170,12 +170,12 @@ TEST_CASE(shipped_translation_pos_defaults_and_upgrade_preserve_user_choice)
     std::ifstream development(working_path, std::ios::binary);
     REQUIRE(static_cast<bool>(development));
     const std::string working((std::istreambuf_iterator<char>(development)), {});
-    REQUIRE(toml::parse(installed)["general"]["candidate_translation_show_pos"].value_or(false));
-    REQUIRE(toml::parse(working)["general"]["candidate_translation_show_pos"].value_or(false));
+    REQUIRE(!toml::parse(installed)["general"]["candidate_translation_show_pos"].value_or(true));
+    REQUIRE(!toml::parse(working)["general"]["candidate_translation_show_pos"].value_or(true));
 
     const std::string old_template = "[general]\ncandidate_translations = false\n";
     const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, old_template, old_template));
-    REQUIRE(upgraded["general"]["candidate_translation_show_pos"].value_or(false));
+    REQUIRE(!upgraded["general"]["candidate_translation_show_pos"].value_or(true));
     for (const bool show : {false, true})
     {
         const std::string configured =
@@ -200,12 +200,12 @@ TEST_CASE(shipped_translation_single_sense_defaults_and_upgrade_preserve_user_ch
     std::ifstream development(working_path, std::ios::binary);
     REQUIRE(static_cast<bool>(development));
     const std::string working((std::istreambuf_iterator<char>(development)), {});
-    REQUIRE(!toml::parse(installed)["general"]["candidate_translation_single_sense"].value_or(true));
-    REQUIRE(!toml::parse(working)["general"]["candidate_translation_single_sense"].value_or(true));
+    REQUIRE(toml::parse(installed)["general"]["candidate_translation_single_sense"].value_or(false));
+    REQUIRE(toml::parse(working)["general"]["candidate_translation_single_sense"].value_or(false));
 
     const std::string old_template = "[general]\ncandidate_translations = false\n";
     const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, old_template, old_template));
-    REQUIRE(!upgraded["general"]["candidate_translation_single_sense"].value_or(true));
+    REQUIRE(upgraded["general"]["candidate_translation_single_sense"].value_or(false));
     for (const bool single : {false, true})
     {
         const std::string configured =
@@ -419,7 +419,7 @@ TEST_CASE(shipped_fresh_install_defaults_do_not_flip_upgraded_users)
 
     // 新装用户拿到的是模板本身。
     const auto fresh = toml::parse(installed);
-    REQUIRE_EQ(fresh["appearance"]["candidate_window_layout"].value_or(std::string()), std::string("horizontal"));
+    REQUIRE_EQ(fresh["appearance"]["candidate_window_layout"].value_or(std::string()), std::string("vertical"));
     REQUIRE(!fresh["helpcode"]["shuangpin_helpcode"].value_or(true));
     REQUIRE(!fresh["association"]["sentence_wordlattice"].value_or(true));
     REQUIRE_EQ(fresh["voice_input"]["asr_provider"].value_or(std::string()), std::string("local"));
@@ -427,7 +427,7 @@ TEST_CASE(shipped_fresh_install_defaults_do_not_flip_upgraded_users)
     REQUIRE_EQ(fresh["bilibili_translate"]["model"].value_or(std::string()), std::string("Index-Translate-2B"));
     REQUIRE(!fresh["niutrans"]["enabled"].value_or(true));
     REQUIRE_EQ(fresh["voice_input"]["local_asr_model"].value_or(std::string()), std::string("x-asr-zh-en-streaming"));
-    REQUIRE(fresh["general"]["symbol_mixed_input"].value_or(false));
+    REQUIRE(!fresh["general"]["symbol_mixed_input"].value_or(true));
     REQUIRE(fresh["utility"]["quick_phrase_candidates"].value_or(false));
     REQUIRE(fresh["utility"]["date_time_candidates"].value_or(false));
     REQUIRE(!fresh["utility"]["date_time_menu"].value_or(true));

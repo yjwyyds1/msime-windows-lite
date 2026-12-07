@@ -18,10 +18,10 @@ Palette MakeDark()
 {
     Palette p;
     p.light = false;
-    p.accent = Hex(0x8E8CD8);
-    p.accentStrong = Hex(0x6B69D6);
-    p.accentSoft = Rgba(142, 140, 216, 0.16f);
-    p.accentSoftBorder = Rgba(142, 140, 216, 0.25f);
+    p.accent = Hex(0x70C5B4);
+    p.accentStrong = Hex(0x377E70);
+    p.accentSoft = Rgba(112, 197, 180, 0.16f);
+    p.accentSoftBorder = Rgba(112, 197, 180, 0.25f);
     p.chromeBg = Hex(0x202020);
     p.sidebarHover = Rgba(255, 255, 255, 0.08f);
     p.itemActiveHover = Rgba(255, 255, 255, 0.06f);
@@ -42,7 +42,7 @@ Palette MakeDark()
     p.dropdownMenuBorder = Rgba(255, 255, 255, 0.19f);
     p.dropdownMenuHighlight = Rgba(255, 255, 255, 0.07f);
     p.dropdownItem = Hex(0xEEEEEE);
-    p.dropdownItemHover = Rgba(142, 140, 216, 0.2f);
+    p.dropdownItemHover = Rgba(112, 197, 180, 0.2f);
     p.controlBg = Rgba(45, 45, 45, 0.8f);
     p.controlBorder = Rgba(255, 255, 255, 0.12f);
     p.buttonSecondaryBg = Hex(0x3B3B3B);
@@ -64,7 +64,7 @@ Palette MakeDark()
     p.tooltipBorder = Rgba(255, 255, 255, 0.12f);
     p.tooltipText = Hex(0xF3F3F3);
     p.toggleOff = Hex(0x555555);
-    p.toggleOn = Hex(0x8E8CD8);
+    p.toggleOn = Hex(0x70C5B4);
     p.skinPreviewStageBg = Rgba(18, 18, 18, 0.13f);
     p.overlayBg = Rgba(0, 0, 0, 0.55f);
     p.toastBg = Hex(0x2B2B2B);
@@ -80,7 +80,7 @@ Palette MakeDark()
     p.scrollbarThumbHover = Rgba(220, 220, 220, 0.45f);
     p.checkboxBorder = Hex(0x8A8886);
     p.checkboxBorderHover = Hex(0xC8C6C4);
-    p.checkboxChecked = Hex(0x8E8CD8, static_cast<float>(0xA7) / 255.0f);
+    p.checkboxChecked = Hex(0x70C5B4, static_cast<float>(0xA7) / 255.0f);
     p.radioBorder = Hex(0x616161);
     p.closeHover = Hex(0xC42B1C);
     p.closeActive = Hex(0xA72216);
@@ -97,10 +97,10 @@ Palette MakeLight()
 {
     Palette p;
     p.light = true;
-    p.accent = Hex(0x6F6BC7);
-    p.accentStrong = Hex(0x5B57B8);
-    p.accentSoft = Rgba(111, 107, 199, 0.12f);
-    p.accentSoftBorder = Rgba(111, 107, 199, 0.22f);
+    p.accent = Hex(0x227A6D);
+    p.accentStrong = Hex(0x165E54);
+    p.accentSoft = Rgba(34, 122, 109, 0.12f);
+    p.accentSoftBorder = Rgba(34, 122, 109, 0.22f);
     p.chromeBg = Hex(0xF3F3F3);
     p.sidebarHover = Rgba(0, 0, 0, 0.04f);
     p.itemActiveHover = Rgba(0, 0, 0, 0.06f);
@@ -121,7 +121,7 @@ Palette MakeLight()
     p.dropdownMenuBorder = Rgba(0, 0, 0, 0.17f);
     p.dropdownMenuHighlight = Rgba(255, 255, 255, 0.9f);
     p.dropdownItem = Hex(0x242424);
-    p.dropdownItemHover = Rgba(111, 107, 199, 0.12f);
+    p.dropdownItemHover = Rgba(34, 122, 109, 0.12f);
     p.controlBg = Hex(0xFFFFFF);
     p.controlBorder = Rgba(0, 0, 0, 0.14f);
     p.buttonSecondaryBg = Hex(0xF0F0F0);
@@ -143,7 +143,7 @@ Palette MakeLight()
     p.tooltipBorder = Rgba(0, 0, 0, 0.1f);
     p.tooltipText = Hex(0x242424);
     p.toggleOff = Hex(0xC8C8C8);
-    p.toggleOn = Hex(0x8E8CD8);
+    p.toggleOn = Hex(0x227A6D);
     p.skinPreviewStageBg = Rgba(0, 0, 0, 0.03f);
     p.overlayBg = Rgba(0, 0, 0, 0.35f);
     p.toastBg = Hex(0xFFFFFF);
@@ -159,7 +159,7 @@ Palette MakeLight()
     p.scrollbarThumbHover = Rgba(0, 0, 0, 0.45f);
     p.checkboxBorder = Hex(0x8A8886);
     p.checkboxBorderHover = Hex(0x605E5C);
-    p.checkboxChecked = Hex(0x8E8CD8, static_cast<float>(0xA7) / 255.0f);
+    p.checkboxChecked = Hex(0x227A6D, static_cast<float>(0xA7) / 255.0f);
     p.radioBorder = Hex(0x616161);
     p.closeHover = Hex(0xC42B1C);
     p.closeActive = Hex(0xA72216);
