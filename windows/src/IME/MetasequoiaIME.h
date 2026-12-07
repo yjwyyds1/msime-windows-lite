@@ -681,6 +681,7 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
     bool _MatchChordInputHotkey(WPARAM wParam, _Out_ GUID *hotkeyGuid) const;
     bool _MatchModifierReleaseHotkey(WPARAM wParam, _Out_ GUID *hotkeyGuid);
     bool _QueueInputHotkey(_In_ ITfContext *pContext, REFGUID hotkeyGuid, _Out_ BOOL *pIsEaten);
+    bool _QueueEnglishCandidatesToggle(_In_ ITfContext *pContext);
 
     // mintty routes composition over the legacy IMM bridge and never offers a
     // bare modifier key-up to ITfKeyEventSink, so there is no sink event to

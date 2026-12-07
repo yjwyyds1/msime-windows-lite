@@ -42,6 +42,7 @@ EnglishIme::TranslationCallback g_translation_callback;
 EnglishIme::DetailCallback g_detail_callback;
 std::atomic<uint64_t> g_detail_generation{0};
 std::string g_latest_detail_word;
+std::shared_ptr<const EnglishDictionary::GlossIndex> g_local_gloss_index;
 
 std::string NormalizeInput(const std::string &input)
 {
@@ -121,14 +122,14 @@ struct ComApartment
     }
 };
 
-void WorkerLoop()
+void WorkerLoop(uint64_t observed_generation, uint64_t observed_translation_generation,
+                uint64_t observed_detail_generation)
 {
     const ComApartment com;
     EnglishDictionary dictionary(g_db_path);
     SpellingCorrector corrector(dictionary);
-    uint64_t observed_generation = g_generation.load();
-    uint64_t observed_translation_generation = g_translation_generation.load();
-    uint64_t observed_detail_generation = g_detail_generation.load();
+    auto index = std::make_shared<const EnglishDictionary::GlossIndex>(dictionary.load_gloss_index());
+    std::atomic_store_explicit(&g_local_gloss_index, std::move(index), std::memory_order_release);
 
     while (g_running)
     {
@@ -234,8 +235,11 @@ void Start(const std::string &db_path, ApplyCallback apply_callback, Translation
     g_db_path = db_path;
     g_apply_callback = std::move(apply_callback);
     g_translation_callback = std::move(translation_callback);
+    const auto generation = g_generation.load();
+    const auto translation_generation = g_translation_generation.load();
+    const auto detail_generation = g_detail_generation.load();
     g_running = true;
-    g_worker = std::thread(WorkerLoop);
+    g_worker = std::thread(WorkerLoop, generation, translation_generation, detail_generation);
 }
 
 void Stop()
@@ -250,6 +254,8 @@ void Stop()
     {
         g_worker.join();
     }
+    std::atomic_store_explicit(&g_local_gloss_index, std::shared_ptr<const EnglishDictionary::GlossIndex>{},
+                               std::memory_order_release);
     g_apply_callback = {};
     g_translation_callback = {};
     std::lock_guard lock(g_mutex);
@@ -283,6 +289,16 @@ bool IsCurrent(const std::string &input, uint64_t generation, bool dedicated_mod
     std::lock_guard lock(g_mutex);
     return g_running && g_generation.load() == generation && g_latest_input == input &&
            g_dedicated_mode == dedicated_mode;
+}
+
+std::string LookupLocalGloss(const TranslationQuery &query)
+{
+    const auto index = std::atomic_load_explicit(&g_local_gloss_index, std::memory_order_acquire);
+    if (!index)
+        return {};
+    const auto &entries = query.direction == TranslationDirection::EnglishToChinese ? index->en_to_zh : index->zh_to_en;
+    const auto found = entries.find(query.key);
+    return found == entries.end() ? std::string{} : found->second;
 }
 
 void RequestTranslations(std::vector<TranslationQuery> queries, bool use_local_dictionary)

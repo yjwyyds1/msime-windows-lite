@@ -49,7 +49,7 @@ struct Config
 
 namespace detail
 {
-// 与官方客户端相同的纯文本翻译提示词。暴露给测试。
+// 词或短语可有多个常用译法，整句返回单条译文。暴露给测试。
 std::string BuildPrompt(const std::string &text, const std::string &source, const std::string &target);
 nlohmann::json BuildRequestBody(const Config &config, const std::string &text, const std::string &source,
                                 const std::string &target);

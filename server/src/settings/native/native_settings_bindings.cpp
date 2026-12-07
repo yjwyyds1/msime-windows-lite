@@ -231,11 +231,11 @@ VisualPtr BuildCompactInputPage(PageContext &context)
         MakeRow(
             L"默认输入状态", L"切换到水杉时使用的语言。",
             BindDropdown(context, "input.default_ime_mode", Options({{"chinese", L"中文"}, {"english", L"英文直输"}}))),
-        MakeRow(L"Shift 切换中英", L"轻按 Shift，在中文输入和英文直输之间切换。",
+        MakeRow(L"Shift 切换英文补全", L"轻按 Shift，在拼音输入和英文补全之间切换。",
                 BindToggle(context, "keybindings.switch_language_shift")),
     }));
-    page.AddSection(
-        MakeRow(L"英文补全", L"在中文状态下按 Ctrl + Shift + E，输入单词前几位。再按一次回到拼音。", nullptr));
+    page.AddSection(MakeRow(L"英文输入快捷键",
+                            L"水杉内用 Ctrl + 空格或 Ctrl + Shift + E 切换补全，Ctrl + Alt + 空格切换直输。", nullptr));
     return page.Build();
 }
 
@@ -250,7 +250,7 @@ VisualPtr BuildCompactTranslationPage(PageContext &context)
                              Options({{"Index-Translate-2B", L"2B（快速）"},
                                       {"Index-Translate-9B", L"9B"},
                                       {"Index-Translate-35B-A3B", L"35B（预览）"}}))),
-        MakeRow(L"译文只显示一条", L"候选框更紧凑。多个译文仍可在上屏时选择。",
+        MakeRow(L"译文只显示一条", L"关闭时显示多个常用译法。按 Ctrl + Enter 可按序号选译文。",
                 BindToggle(context, "general.candidate_translation_single_sense")),
     }));
     page.AddSection(MakeRow(L"输入译文", L"Ctrl + Enter 输出高亮候选的译文，Ctrl + 数字输出对应序号的译文。", nullptr));

@@ -1,6 +1,12 @@
 #include "ipc/candidate_translation_policy.h"
 #include "tests/includes/test_framework.h"
 
+TEST_CASE(DictionaryEnglishAlternativesRemainIndividuallySelectable)
+{
+    const auto gloss = FanyImeIpc::NormalizeDictionaryEnglishGloss("v. teach, instruct; n. one (door, window)");
+    const std::vector<std::string> expected = {"teach", "instruct", "one (door, window)"};
+    REQUIRE(FanyImeIpc::SplitTranslationGloss(gloss) == expected);
+}
 TEST_CASE(ctrl_enter_alone_commits_the_secondary_candidate)
 {
     using FanyImeIpc::IsTranslationCommitKey;

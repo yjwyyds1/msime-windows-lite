@@ -153,6 +153,33 @@ std::string EnglishDictionary::query_english_gloss(const std::string &chinese)
     return chinese.empty() || !ensure_gloss_statements() ? std::string{} : QueryGloss(zh_en_statement_, chinese);
 }
 
+EnglishDictionary::GlossIndex EnglishDictionary::load_gloss_index()
+{
+    GlossIndex index{custom_en_zh_, custom_zh_en_};
+    if (!ensure_query_statement())
+        return index;
+
+    const auto load = [this](const char *sql, auto &entries) {
+        sqlite3_stmt *statement = nullptr;
+        if (sqlite3_prepare_v2(db_, sql, -1, &statement, nullptr) != SQLITE_OK)
+        {
+            sqlite3_finalize(statement);
+            return;
+        }
+        while (sqlite3_step(statement) == SQLITE_ROW)
+        {
+            const auto *key = reinterpret_cast<const char *>(sqlite3_column_text(statement, 0));
+            const auto *gloss = reinterpret_cast<const char *>(sqlite3_column_text(statement, 1));
+            if (key && *key && gloss && *gloss)
+                entries.try_emplace(key, gloss);
+        }
+        sqlite3_finalize(statement);
+    };
+    load("SELECT english, chinese_gloss FROM en_zh_glosses", index.en_to_zh);
+    load("SELECT chinese, english_gloss FROM zh_en_glosses", index.zh_to_en);
+    return index;
+}
+
 std::string EnglishDictionary::query_ipa(const std::string &english)
 {
     if (english.empty() || ipa_unavailable_ || !ensure_query_statement())

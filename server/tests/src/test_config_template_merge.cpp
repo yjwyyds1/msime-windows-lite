@@ -200,12 +200,12 @@ TEST_CASE(shipped_translation_single_sense_defaults_and_upgrade_preserve_user_ch
     std::ifstream development(working_path, std::ios::binary);
     REQUIRE(static_cast<bool>(development));
     const std::string working((std::istreambuf_iterator<char>(development)), {});
-    REQUIRE(toml::parse(installed)["general"]["candidate_translation_single_sense"].value_or(false));
-    REQUIRE(toml::parse(working)["general"]["candidate_translation_single_sense"].value_or(false));
+    REQUIRE(!toml::parse(installed)["general"]["candidate_translation_single_sense"].value_or(true));
+    REQUIRE(!toml::parse(working)["general"]["candidate_translation_single_sense"].value_or(true));
 
     const std::string old_template = "[general]\ncandidate_translations = false\n";
     const auto upgraded = toml::parse(MergeConfigIntoTemplate(installed, old_template, old_template));
-    REQUIRE(upgraded["general"]["candidate_translation_single_sense"].value_or(false));
+    REQUIRE(!upgraded["general"]["candidate_translation_single_sense"].value_or(true));
     for (const bool single : {false, true})
     {
         const std::string configured =

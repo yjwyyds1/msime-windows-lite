@@ -34,6 +34,9 @@ using namespace key_event_sink_detail;
 
 namespace
 {
+constexpr TF_PRESERVEDKEY kEnglishCandidatesCtrlSpace{VK_SPACE, TF_MOD_CONTROL};
+constexpr wchar_t kEnglishCandidatesCtrlSpaceDescription[] = L"Toggle English candidates";
+
 class CKeyCaretAnchorEditSession : public CEditSessionBase
 {
   public:
@@ -237,12 +240,14 @@ KEYSTROKE_FUNCTION SegmentEditFunction(UINT code, UINT modifiers)
 
 UINT CaptureIpcModifiers()
 {
+    // Use the message queue's state for this key. The physical state may
+    // already have advanced to a later modifier release.
     UINT modifiers = 0;
-    if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0)
+    if ((GetKeyState(VK_SHIFT) & 0x8000) != 0)
         modifiers |= 0b00000001;
-    if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0)
+    if ((GetKeyState(VK_CONTROL) & 0x8000) != 0)
         modifiers |= 0b00000010;
-    if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
+    if ((GetKeyState(VK_MENU) & 0x8000) != 0)
         modifiers |= 0b00000100;
     return modifiers;
 }
@@ -262,6 +267,10 @@ bool IsEnglishInputModeToggle(UINT code, UINT modifiers)
         return IsLegacyEnglishInputModeToggle(code, modifiers);
     if ((GetAsyncKeyState(VK_LWIN) & 0x8000) || (GetAsyncKeyState(VK_RWIN) & 0x8000))
         modifiers |= FanyImeKeyChord::Win;
+    constexpr UINT chordModifiers =
+        FanyImeKeyChord::Control | FanyImeKeyChord::Shift | FanyImeKeyChord::Alt | FanyImeKeyChord::Win;
+    if (code == VK_SPACE && (modifiers & chordModifiers) == FanyImeKeyChord::Control)
+        return true;
     return FanyUtils::ReadConfiguredSwitchLanguageHotkeys().input_state.Match(code, modifiers) ==
            FanyImeInputStateShortcuts::Action::EnglishCandidates;
 }
@@ -551,9 +560,12 @@ BOOL CMetasequoiaIME::_IsKeyEaten(         //
         // Ctrl+Shift+Enter looks the highlighted candidate up in DR Dict; the Server answers without
         // committing. (The preedit lookup, Ctrl+Alt+Enter, is caught by the Server's keyboard hook:
         // Chromium hosts never hand Alt chords to TSF.)
+        const bool canSelectTranslation =
+            !_serverUnavailableFallbackActive &&
+            (_candidateMode != CANDIDATE_NONE || pCompositionProcessorEngine->GetVirtualKeyLength() > 0);
         if (!freshCompositionState &&
-            ((_candidateMode != CANDIDATE_NONE && (IsTranslationCommitShortcut(*pCodeOut, shortcutModifiers) ||
-                                                   IsTranslationDigitShortcut(*pCodeOut, shortcutModifiers))) ||
+            ((canSelectTranslation && (IsTranslationCommitShortcut(*pCodeOut, shortcutModifiers) ||
+                                       IsTranslationDigitShortcut(*pCodeOut, shortcutModifiers))) ||
              (!_serverUnavailableFallbackActive && _candidateMode != CANDIDATE_NONE &&
               IsDictionaryCandidateLookupShortcut(*pCodeOut, shortcutModifiers)) ||
              (!_serverUnavailableFallbackActive && pCompositionProcessorEngine->GetVirtualKeyLength() > 0 &&
@@ -1794,11 +1806,14 @@ STDAPI CMetasequoiaIME::OnPreservedKey(ITfContext *pContext, REFGUID rguid, BOOL
     {
         return E_INVALIDARG;
     }
-    // No TSF PreserveKey registrations remain for input-mode shortcuts.
-    // Shift/Ctrl/Ctrl+Alt+Space/Ctrl+Shift+Space/Ctrl+./Ctrl+Shift+E are all
-    // handled from ITfKeyEventSink.
-    UNREFERENCED_PARAMETER(rguid);
     *pIsEaten = FALSE;
+    if (IsEqualGUID(rguid, Global::MetasequoiaIMEGuidEnglishInputModePreserveKey) && _pCompositionProcessorEngine &&
+        !_serverUnavailableFallbackActive && SupportsInputStateShortcuts() && !_IsKeyboardDisabled() &&
+        _pCompositionProcessorEngine->GetIMEMode(_pThreadMgr, _tfClientId) && (GetKeyState(VK_LWIN) & 0x8000) == 0 &&
+        (GetKeyState(VK_RWIN) & 0x8000) == 0)
+    {
+        *pIsEaten = _QueueEnglishCandidatesToggle(pContext) ? TRUE : FALSE;
+    }
     return S_OK;
 }
 
@@ -1866,6 +1881,13 @@ BOOL CMetasequoiaIME::_InitKeyEventSink()
     }
 
     hr = pKeystrokeMgr->AdviseKeyEventSink(_tfClientId, (ITfKeyEventSink *)this, TRUE);
+    if (SUCCEEDED(hr))
+    {
+        // Windows may resolve Ctrl+Space through TSF before calling OnTestKeyDown.
+        pKeystrokeMgr->PreserveKey(_tfClientId, Global::MetasequoiaIMEGuidEnglishInputModePreserveKey,
+                                   &kEnglishCandidatesCtrlSpace, kEnglishCandidatesCtrlSpaceDescription,
+                                   ARRAYSIZE(kEnglishCandidatesCtrlSpaceDescription) - 1);
+    }
 
     pKeystrokeMgr->Release();
 
@@ -1888,6 +1910,7 @@ void CMetasequoiaIME::_UninitKeyEventSink()
         return;
     }
 
+    pKeystrokeMgr->UnpreserveKey(Global::MetasequoiaIMEGuidEnglishInputModePreserveKey, &kEnglishCandidatesCtrlSpace);
     pKeystrokeMgr->UnadviseKeyEventSink(_tfClientId);
 
     pKeystrokeMgr->Release();

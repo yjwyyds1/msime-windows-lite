@@ -379,10 +379,11 @@ bool CMetasequoiaIME::_QueueInputHotkey(_In_ ITfContext *pContext, REFGUID hotke
         return false;
     }
 
-    if (_pCompositionProcessorEngine != nullptr &&
-        _pCompositionProcessorEngine->GetPreservedKeyAction(hotkeyGuid) ==
-            CCompositionProcessorEngine::PreservedKeyAction::ToggleImeMode &&
-        !_serverUnavailableFallbackActive && IsTrilingualCycleEnabled())
+    const bool onlineLanguageToggle = _pCompositionProcessorEngine != nullptr &&
+                                      _pCompositionProcessorEngine->GetPreservedKeyAction(hotkeyGuid) ==
+                                          CCompositionProcessorEngine::PreservedKeyAction::ToggleImeMode &&
+                                      !_serverUnavailableFallbackActive;
+    if (onlineLanguageToggle && IsTrilingualCycleEnabled())
     {
         // Keep the existing configured language-hotkey detection (bare Shift
         // by default), but replace its binary toggle with the Server-owned
@@ -392,6 +393,16 @@ bool CMetasequoiaIME::_QueueInputHotkey(_In_ ITfContext *pContext, REFGUID hotke
         cycleState.Category = CATEGORY_COMPOSING;
         cycleState.Function = FUNCTION_CYCLE_INPUT_MODE;
         *pIsEaten = _QueueDeferredKeyDown(pContext, VK_SHIFT, 0, L'\0', 0, cycleState) ? TRUE : FALSE;
+    }
+    else if (onlineLanguageToggle && IsEqualGUID(hotkeyGuid, Global::MetasequoiaIMEGuidImeModePreserveKey) &&
+             SupportsInputStateShortcuts() && !_IsKeyboardDisabled() &&
+             (_deferredKeyProjectionValid
+                  ? _deferredProjectedImeOpen
+                  : _pCompositionProcessorEngine->GetIMEMode(_pThreadMgr, _tfClientId) != FALSE))
+    {
+        // Keep the TSF compartment open so English still receives composition keys.
+        // The same Server action backs Ctrl+Shift+E and preserves queue ordering.
+        *pIsEaten = _QueueEnglishCandidatesToggle(pContext) ? TRUE : FALSE;
     }
     else
     {
@@ -403,4 +414,12 @@ bool CMetasequoiaIME::_QueueInputHotkey(_In_ ITfContext *pContext, REFGUID hotke
         _RequestLocalSessionReset(pContext, resetToken);
     }
     return *pIsEaten != FALSE;
+}
+
+bool CMetasequoiaIME::_QueueEnglishCandidatesToggle(ITfContext *pContext)
+{
+    _KEYSTROKE_STATE state = {};
+    state.Category = CATEGORY_COMPOSING;
+    state.Function = FUNCTION_TOGGLE_ENGLISH_CANDIDATES;
+    return _QueueDeferredKeyDown(pContext, VK_SHIFT, 0, L'\0', 0, state);
 }

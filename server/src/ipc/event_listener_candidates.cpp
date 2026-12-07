@@ -297,6 +297,9 @@ std::string BuildCurrentCandidatePage()
     const bool show_autocorrect_marker = GetConfiguredQuanpinAutocorrectMarker();
     const bool show_translation_pos = GetConfiguredCandidateTranslationShowPos();
     const bool single_translation_sense = GetConfiguredCandidateTranslationSingleSense();
+    const bool show_translations = !translation_page && GetConfiguredCandidateTranslationsEnabled() &&
+                                   !IsUiLessMode() && current_scheme != SchemeType::JapaneseRomaji;
+    const bool use_local_glosses = show_translations && GetConfiguredTencentTmt().target_language == "en";
     // 徽标开启时才解析模型包的来源标签，每次组页解析一次，不逐候选查。标签由目录条目
     // 自己声明（万象/八股/墨奇），各家互不冒名；激活值留空时不产生整句候选，徽章分支
     // 不会被走到。
@@ -395,13 +398,22 @@ std::string BuildCurrentCandidatePage()
         std::string raw_translation;
         bool dictionary_translation = false;
         EnglishIme::TranslationQuery translation_query;
-        if (!translation_page && BuildTranslationQuery(item, translation_query))
+        if (show_translations && BuildTranslationQuery(item, translation_query))
         {
-            const auto gloss = g_candidate_translation_glosses.find(TranslationIdentity(translation_query));
-            if (gloss != g_candidate_translation_glosses.end())
+            if (use_local_glosses)
+                raw_translation = EnglishIme::LookupLocalGloss(translation_query);
+            dictionary_translation = !raw_translation.empty();
+            if (dictionary_translation &&
+                translation_query.direction == EnglishIme::TranslationDirection::ChineseToEnglish)
+                raw_translation = FanyImeIpc::NormalizeDictionaryEnglishGloss(std::move(raw_translation));
+            if (raw_translation.empty())
             {
-                raw_translation = gloss->second.text;
-                dictionary_translation = gloss->second.from_dictionary;
+                const auto gloss = g_candidate_translation_glosses.find(TranslationIdentity(translation_query));
+                if (gloss != g_candidate_translation_glosses.end())
+                {
+                    raw_translation = gloss->second.text;
+                    dictionary_translation = gloss->second.from_dictionary;
+                }
             }
         }
         view.translation = FanyImeIpc::FormatTranslationGlossForDisplay(
@@ -478,10 +490,15 @@ void PrepareCandidateTranslationRequest()
     std::string signature;
     const int start = ui.current_page_start();
     const int count = ui.current_page_count();
-    for (int i = 0; i < count; ++i)
+    const int highlighted = count > 0 ? std::clamp(ui.selected_index_in_page, 0, count - 1) : 0;
+    const bool use_local_glosses = GetConfiguredTencentTmt().target_language == "en";
+    for (int offset = 0; offset < count; ++offset)
     {
+        // Let the displayed selection get its translation first, without moving any candidate row.
+        const int i = (highlighted + offset) % count;
         EnglishIme::TranslationQuery query;
-        if (!BuildTranslationQuery(ui.items[start + i], query))
+        if (!BuildTranslationQuery(ui.items[start + i], query) ||
+            (use_local_glosses && !EnglishIme::LookupLocalGloss(query).empty()))
             continue;
         const std::string identity = TranslationIdentity(query);
         signature += std::to_string(identity.size()) + ":" + identity;
@@ -495,7 +512,7 @@ void PrepareCandidateTranslationRequest()
         return;
     g_candidate_translation_signature = std::move(signature);
     CloudTranslation::Clear();
-    EnglishIme::RequestTranslations(std::move(queries), GetConfiguredTencentTmt().target_language == "en");
+    EnglishIme::RequestTranslations(std::move(queries), use_local_glosses);
 }
 
 // Copy the page the worker just finished into an immutable value for the CandidatePages module. This is the single

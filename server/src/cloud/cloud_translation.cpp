@@ -21,7 +21,7 @@
 namespace
 {
 // Wait until the candidate window has been idle for 500ms before a TMT request.
-constexpr auto kIdleDelay = std::chrono::milliseconds(500);
+constexpr auto kIdleDelay = std::chrono::milliseconds(220);
 constexpr size_t kMaxSourceChars = 40;
 constexpr size_t kMaxCacheEntries = 4096;
 
@@ -221,10 +221,12 @@ void PersistGloss(const EnglishIme::TranslationQuery &query, const std::string &
     EnglishDictionary::upsert_gloss(g_db_path, chinese_to_english, query.key, gloss);
 }
 
-void ApplyTranslatedGroup(const std::vector<EnglishIme::TranslationQuery> &group,
-                          const std::vector<std::string> &translated, const std::string &target_language,
-                          const std::string &provider_scope, std::vector<EnglishIme::TranslationResult> &out)
+void PublishTranslatedGroup(const std::vector<EnglishIme::TranslationQuery> &group,
+                            const std::vector<std::string> &translated, const std::string &target_language,
+                            const std::string &provider_scope,
+                            const std::function<void(std::vector<EnglishIme::TranslationResult>)> &publish)
 {
+    std::vector<EnglishIme::TranslationResult> ready;
     for (size_t i = 0; i < group.size(); ++i)
     {
         // 结果数组比请求短，说明提供方的批次预算先用完了，后面的词根本没有发出，不算失败。
@@ -238,9 +240,14 @@ void ApplyTranslatedGroup(const std::vector<EnglishIme::TranslationQuery> &group
             continue;
         }
         RememberPositive(identity, gloss);
-        PersistGloss(group[i], gloss, target_language);
-        out.push_back({group[i].key, group[i].direction, gloss});
+        ready.push_back({group[i].key, group[i].direction, gloss});
     }
+    if (ready.empty())
+        return;
+    // SQLite may need to wait for another writer. Deliver the usable gloss before that wait.
+    publish(ready);
+    for (const auto &result : ready)
+        PersistGloss({result.key, result.direction}, result.gloss, target_language);
 }
 
 std::vector<std::string> TranslateWithProvider(const ResolvedProvider &resolved, const std::vector<std::string> &texts,
@@ -279,10 +286,7 @@ void TranslateGroup(const ResolvedProvider &resolved, const std::vector<EnglishI
     {
         const auto translated = BilibiliTranslation::TextTranslateBatch(
             resolved.bilibili, texts, source, target, nullptr, cancelled, [&](size_t index, const std::string &gloss) {
-                std::vector<EnglishIme::TranslationResult> ready;
-                ApplyTranslatedGroup({group[index]}, {gloss}, target_language, provider_scope, ready);
-                if (!ready.empty())
-                    publish(std::move(ready));
+                PublishTranslatedGroup({group[index]}, {gloss}, target_language, provider_scope, publish);
             });
         // Successful entries have already been cached and published. Only actual failures
         // back off; cancellation and budget exhaustion truncate the unattempted tail.
@@ -294,10 +298,7 @@ void TranslateGroup(const ResolvedProvider &resolved, const std::vector<EnglishI
         return;
     }
     const auto translated = TranslateWithProvider(resolved, texts, source, target);
-    std::vector<EnglishIme::TranslationResult> out;
-    ApplyTranslatedGroup(group, translated, target_language, provider_scope, out);
-    if (!out.empty())
-        publish(std::move(out));
+    PublishTranslatedGroup(group, translated, target_language, provider_scope, publish);
 }
 
 void WorkerLoop()

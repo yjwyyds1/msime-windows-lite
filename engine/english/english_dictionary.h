@@ -27,6 +27,13 @@ class EnglishDictionary
     std::vector<WordItem> query_distinct_words();
     std::string query_chinese_gloss(const std::string &english);
     std::string query_english_gloss(const std::string &chinese);
+    struct GlossIndex
+    {
+        std::unordered_map<std::string, std::string> en_to_zh;
+        std::unordered_map<std::string, std::string> zh_to_en;
+    };
+    // Scan both tables once on a background thread. Custom translations take precedence.
+    GlossIndex load_gloss_index();
     // en_ipa 表里的音标（不带斜线或方括号）。旧词库没有这张表时返回空串，不影响其他查询。
     std::string query_ipa(const std::string &english);
     bool ready();

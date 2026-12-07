@@ -62,8 +62,12 @@ class CCaretStateSwitchEditSession : public CEditSessionBase
 // host or language-bar writes.
 bool IsSystemCtrlSpaceToggleHeld()
 {
-    return (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 && (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0 &&
-           (GetAsyncKeyState(VK_MENU) & 0x8000) == 0;
+    const auto ctrlSpaceOnly = [](auto keyState) {
+        return (keyState(VK_CONTROL) & 0x8000) != 0 && (keyState(VK_SPACE) & 0x8000) != 0 &&
+               (keyState(VK_MENU) & 0x8000) == 0 && (keyState(VK_SHIFT) & 0x8000) == 0 &&
+               (keyState(VK_LWIN) & 0x8000) == 0 && (keyState(VK_RWIN) & 0x8000) == 0;
+    };
+    return ctrlSpaceOnly(GetKeyState) || ctrlSpaceOnly(GetAsyncKeyState);
 }
 
 // \ and / produce 、 as configured (engine/contracts/enumeration_comma.h). Returns false for
@@ -371,6 +375,31 @@ HRESULT CCompositionProcessorEngine::SetKeyboardOpenCompartment(_In_ ITfThreadMg
     const HRESULT result = compartment._SetCompartmentBOOL(isOpen);
     _suppressKeyboardCloseCommit = previousSuppression;
     return result;
+}
+
+bool CCompositionProcessorEngine::TryToggleEnglishCandidatesFromSystemShortcut(ITfThreadMgr *threadMgr)
+{
+    if (!_pTextService || !Global::g_connected || !SupportsInputStateShortcuts() ||
+        _pTextService->_serverUnavailableFallbackActive || _pTextService->_IsKeyboardDisabled())
+        return false;
+
+    ITfDocumentMgr *document = nullptr;
+    if (FAILED(threadMgr->GetFocus(&document)) || !document)
+        return false;
+    ITfContext *context = nullptr;
+    const HRESULT top = document->GetTop(&context);
+    document->Release();
+    if (FAILED(top) || !context)
+        return false;
+
+    // Ctrl+Space closes the Windows compartment. Keep this TIP open so the next
+    // letters go through the normal English completion and selection paths.
+    const bool reopened = SUCCEEDED(SetKeyboardOpenCompartment(threadMgr, _tfClientId, TRUE));
+    const bool queued = reopened && _pTextService->_QueueEnglishCandidatesToggle(context);
+    if (reopened && !queued)
+        SetKeyboardOpenCompartment(threadMgr, _tfClientId, FALSE);
+    context->Release();
+    return queued;
 }
 
 HRESULT CCompositionProcessorEngine::SetIMEModeForLanguageCycle(_In_ ITfThreadMgr *pThreadMgr, TfClientId tfClientId,
@@ -698,6 +727,13 @@ HRESULT CCompositionProcessorEngine::CompartmentCallback(_In_ void *pv, REFGUID 
         }
         const BOOL keyboardWasOpen = fakeThis->_keyboardOpen;
         const BOOL keyboardStateWasKnown = fakeThis->_keyboardOpenKnown;
+        if (keyboardStateWasKnown && keyboardWasOpen && !isOpen && !fakeThis->_suppressKeyboardCloseCommit &&
+            IsSystemCtrlSpaceToggleHeld() && fakeThis->TryToggleEnglishCandidatesFromSystemShortcut(pThreadMgr))
+        {
+            fakeThis->ReleaseConfiguredImeModeDefense();
+            pThreadMgr->Release();
+            return S_OK;
+        }
         fakeThis->_keyboardOpen = isOpen;
         fakeThis->_keyboardOpenKnown = TRUE;
         const BOOL keyboardStateChanged = keyboardStateWasKnown && keyboardWasOpen != isOpen;

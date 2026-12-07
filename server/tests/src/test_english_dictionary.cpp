@@ -305,6 +305,9 @@ TEST_CASE(EnglishDictionaryPrefersSiblingCustomTranslations)
     EnglishDictionary dictionary(test::Utf8(database.path()));
     REQUIRE_EQ(dictionary.query_english_gloss("华科"), std::string("Huazhong University of Science and Technology"));
     REQUIRE_EQ(dictionary.query_chinese_gloss("hust"), std::string("华中科技大学"));
+    const auto index = dictionary.load_gloss_index();
+    REQUIRE_EQ(index.zh_to_en.at("华科"), dictionary.query_english_gloss("华科"));
+    REQUIRE_EQ(index.en_to_zh.at("hust"), dictionary.query_chinese_gloss("hust"));
     std::error_code error;
     std::filesystem::remove(sidecar, error);
 }
@@ -317,4 +320,7 @@ TEST_CASE(EnglishDictionaryUpsertsGlossForCloudFallback)
     REQUIRE_EQ(dictionary.query_english_gloss("水杉"), std::string("metasequoia"));
     REQUIRE(EnglishDictionary::upsert_gloss(test::Utf8(database.path()), false, "metasequoia", "水杉"));
     REQUIRE_EQ(dictionary.query_chinese_gloss("metasequoia"), std::string("水杉"));
+    const auto index = dictionary.load_gloss_index();
+    REQUIRE_EQ(index.zh_to_en.at("水杉"), std::string("metasequoia"));
+    REQUIRE_EQ(index.en_to_zh.at("metasequoia"), std::string("水杉"));
 }

@@ -20,12 +20,17 @@ TEST_CASE(BilibiliTranslationAcceptsOnlyListedModels)
     REQUIRE_EQ(BilibiliTranslation::NormalizeModel("Index-Translate-9B"), std::string("Index-Translate-9B"));
 }
 
-TEST_CASE(BilibiliTranslationBuildsOfficialPrompt)
+TEST_CASE(BilibiliTranslationRequestsMultipleWordSensesInBothDirections)
 {
-    REQUIRE_EQ(BilibiliTranslation::detail::BuildPrompt("你好", "zh", "en"),
-               std::string("请将以下中文文本翻译为英语，直接输出翻译结果，不要进行任何解释。\n\n你好"));
-    REQUIRE_EQ(BilibiliTranslation::detail::BuildPrompt("hello", "en", "zh"),
-               std::string("请将以下英语文本翻译为中文，直接输出翻译结果，不要进行任何解释。\n\nhello"));
+    const auto to_english = BilibiliTranslation::detail::BuildPrompt("打开", "zh", "en");
+    const auto to_chinese = BilibiliTranslation::detail::BuildPrompt("light", "en", "zh");
+    REQUIRE(to_english.find("中文文本翻译为英语") != std::string::npos);
+    REQUIRE(to_chinese.find("英语文本翻译为中文") != std::string::npos);
+    for (const auto &prompt : {to_english, to_chinese})
+    {
+        REQUIRE(prompt.find("用分号分隔") != std::string::npos);
+        REQUIRE(prompt.find("整句只给一条") != std::string::npos);
+    }
 }
 
 TEST_CASE(BilibiliTranslationRequestDisablesThinking)

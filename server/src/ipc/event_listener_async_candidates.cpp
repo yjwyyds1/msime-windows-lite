@@ -10,6 +10,7 @@
 #include <utility>
 #include "ipc.h"
 #include "ipc/candidate_selection_policy.h"
+#include "ipc/candidate_translation_policy.h"
 #include "ipc/candidate_requery_policy.h"
 #include "ipc/candidate_rescore_budget.h"
 #include "ipc/translation_page_visibility.h"
@@ -458,6 +459,8 @@ void ApplyCandidateTranslations(std::vector<EnglishIme::TranslationResult> resul
         // Merged results come from the cloud; an unmerged result carries the english.db
         // gloss unless it was empty and the cloud cache had to fill in.
         const bool from_dictionary = !merge && !gloss.empty();
+        if (from_dictionary && result.direction == EnglishIme::TranslationDirection::ChineseToEnglish)
+            gloss = FanyImeIpc::NormalizeDictionaryEnglishGloss(std::move(gloss));
         if (gloss.empty() && !merge)
             gloss = CloudTranslation::LookupCache(result.key, result.direction);
         const std::string identity = TranslationIdentity({result.key, result.direction});

@@ -171,6 +171,26 @@ constexpr uint32_t TranslationDigitPosition(uint32_t keycode, uint32_t modifiers
     return IsTranslationDigitKey(keycode, modifiers_down) ? keycode - static_cast<uint32_t>('0') : 0;
 }
 
+// Local Chinese-to-English dictionary entries join synonyms with commas.
+// Preserve punctuation inside usage notes and leave cloud sentences untouched.
+inline std::string NormalizeDictionaryEnglishGloss(std::string gloss)
+{
+    // Cached machine translations share the same database. They have no POS label.
+    if (PartOfSpeechLabelLength(gloss) == 0)
+        return gloss;
+    size_t depth = 0;
+    for (size_t i = 0; i < gloss.size(); ++i)
+    {
+        if (gloss[i] == '(')
+            ++depth;
+        else if (gloss[i] == ')' && depth > 0)
+            --depth;
+        else if (depth == 0 && gloss[i] == ',' && i + 1 < gloss.size() && gloss[i + 1] == ' ')
+            gloss[i] = ';';
+    }
+    return gloss;
+}
+
 // english.db stores one gloss string per entry with the senses already joined:
 // en->zh uses the fullwidth '；' ("苹果；家伙"), zh->en the ASCII "; " ("string; trail").
 // Every sense is returned, with its part-of-speech label removed.

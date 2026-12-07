@@ -59,7 +59,7 @@ namespace detail
 std::string BuildPrompt(const std::string &text, const std::string &source, const std::string &target)
 {
     return "请将以下" + LanguageName(source) + "文本翻译为" + LanguageName(target) +
-           "，直接输出翻译结果，不要进行任何解释。\n\n" + text;
+           "。只输出译文，不要解释。对词或短语，如有不同的常用译法，最多给三条，用分号分隔。整句只给一条。\n\n" + text;
 }
 
 nlohmann::json BuildRequestBody(const Config &config, const std::string &text, const std::string &source,
